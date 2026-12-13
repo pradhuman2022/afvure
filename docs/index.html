@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AFVURE: which vulnerabilities can an attacker actually reach?</title>
+<meta name="description" content="AFVURE is an open-source desktop app that checks whether the vulnerable libraries in your code can be reached by an attacker, proving every step with a quoted line of your code.">
+<meta property="og:title" content="AFVURE">
+<meta property="og:description" content="Which of your vulnerabilities can an attacker actually reach? Proven line by line, on your own machine.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{ "imports": { "three": "./vendor/three/three.module.js" } }</script>
+</head>
+<body>
+
+<header class="nav">
+  <a class="brand" href="#top" aria-label="AFVURE home">
+    <svg viewBox="0 0 28 28" aria-hidden="true"><g transform="rotate(-45 14 14)" fill="none" stroke-width="2.6" stroke-linecap="round"><rect x="2.5" y="9.5" width="14" height="9" rx="4.5" stroke="#c8f04a"/><rect x="11.5" y="9.5" width="14" height="9" rx="4.5" stroke="#e9ece4"/><path d="M11.5 14a4.5 4.5 0 0 1 4.5-4.5" stroke="#c8f04a"/></g></svg>
+    <span>AFVURE</span>
+  </a>
+  <nav>
+    <a href="#how">How it works</a>
+    <a href="#languages">Languages</a>
+    <a href="#results">Results</a>
+    <a href="#paper">Paper</a>
+    <a class="gh" href="https://github.com/pradhuman2022/afvure">GitHub</a>
+    <a class="btn" href="https://github.com/pradhuman2022/afvure/releases/latest">Download</a>
+  </nav>
+</header>
+
+<main id="top">
+
+<!-- 1 hero -->
+<section class="hero">
+  <canvas id="scene" aria-hidden="true"></canvas>
+  <img class="hero-fallback" src="logo.svg" alt="" hidden>
+  <div class="hero-left">
+    <p class="eyebrow"><span class="dot"></span>Open source · Apache-2.0 · v1.0 · early release</p>
+    <h1>Which vulnerabilities can an attacker <em>actually</em> reach?</h1>
+    <p class="hero-sub">AFVURE maps your code, finds the vulnerable libraries, then has one AI agent trace a path from the outside in and a second agent try to break it. Every step must quote a real line of your code. It runs on your machine.</p>
+
+    <div class="ctas">
+      <a class="btn" href="https://github.com/pradhuman2022/afvure/releases/latest">Download for Mac</a>
+      <a class="btn ghost" href="https://github.com/pradhuman2022/afvure">View on GitHub</a>
+    </div>
+  </div>
+  <ol class="phase" id="phase" aria-hidden="true">
+    <li data-p="0">investigate</li><li data-p="1">quote check</li><li data-p="2">verify</li><li data-p="3">sure</li>
+  </ol>
+</section>
+
+<!-- 2 the problem -->
+<section class="block center" id="problem">
+  <h2 class="reveal">Your scanner found <span class="count" id="count" data-from="2000" data-to="3">2,000</span> vulnerabilities.<br><span class="muted">Most of them can't be reached.</span></h2>
+  <div class="findings panel reveal" id="findings">
+    <div class="panel-head"><span>findings</span><span class="mono muted">sorted by: can an attacker get there?</span></div>
+    <div class="row hit"><b class="tag crit">ON A CHAIN</b><span class="mono">fastpress 1.2</span><span>parser flaw, called from a public route</span><span class="mono muted">web/app.py:14</span></div>
+    <div class="row hit"><b class="tag crit">ON A CHAIN</b><span class="mono">yamlish 5.1</span><span>unsafe load of request data</span><span class="mono muted">orders/app.py:8</span></div>
+    <div class="row"><b class="tag">NO PATH</b><span class="mono">imgtool 2.0</span><span>only used by a build script</span><span class="mono muted">tools/run.py:3</span></div>
+    <div class="row"><b class="tag">NO PATH</b><span class="mono">xmlkit 0.9</span><span>vulnerable function never called</span><span class="mono muted">—</span></div>
+    <div class="row"><b class="tag">NO PATH</b><span class="mono">netutil 3.4</span><span>only used in tests</span><span class="mono muted">tests/test_net.py:4</span></div>
+  </div>
+  <p class="note">Illustrative findings. Libraries and lines are made up.</p>
+</section>
+
+<!-- 3 how it works -->
+<section class="block" id="how">
+  <h2 class="center reveal">How it works</h2>
+  <p class="center muted lede reveal">Four steps for each vulnerable library. Two are code, two are agents, and the agents can only read.</p>
+  <div class="grid4">
+    <article class="card reveal">
+      <div class="term"><span class="t-h">code map</span>
+        <span>checkout()  <i>→</i> pay()</span><span>pay()       <i>→</i> fastpress.parse()</span><span class="dim">11 languages · Tree-sitter</span></div>
+      <h3>1 · Map the code</h3><p>Every function and who calls it, across your repos. Built locally, saved per file so unchanged files are never redone.</p>
+    </article>
+    <article class="card reveal">
+      <div class="term"><span class="t-h">trivy</span>
+        <span><b class="c">CRIT</b> fastpress 1.2</span><span><b class="h">HIGH</b> yamlish 5.1</span><span class="dim">+ EPSS · CISA KEV</span></div>
+      <h3>2 · Find what's vulnerable</h3><p>A pinned, signature-checked Trivy finds vulnerable libraries, misconfigurations and leaked secrets. Ranked by real-world exploitation data.</p>
+    </article>
+    <article class="card reveal">
+      <div class="term"><span class="t-h">investigator</span>
+        <span>verdict: <b class="a">chain</b></span><span>1 web/app.py:11 @app.post(…)</span><span>2 web/app.py:14 parse(data)</span></div>
+      <h3>3 · Prove a path</h3><p>An agent answers chain, not a chain, or can't tell. Each step must cite a file, a line and its exact text. Code re-reads every quote.</p>
+    </article>
+    <article class="card reveal">
+      <div class="term"><span class="t-h">verifier</span>
+        <span>link 1 <b class="a">confirmed</b></span><span>link 2 <b class="a">confirmed</b></span><span class="dim">sure = every link confirmed</span></div>
+      <h3>4 · Try to break it</h3><p>A second agent judges every link. If it objects, the investigator gets one more try. A chain is <em>sure</em> only when every link holds.</p>
+    </article>
+  </div>
+</section>
+
+<!-- 4 languages -->
+<section class="block" id="languages">
+  <h2 class="center reveal">Languages supported</h2>
+  <p class="center muted lede reveal">The code map reads 11 languages. The chain check has been measured on real projects in three of them so far.</p>
+  <div class="langs reveal">
+    <div class="lang-group"><span class="label">Tested on real projects</span>
+      <ul class="chips"><li class="tested">Go</li><li class="tested">Python</li><li class="tested">Java</li></ul></div>
+    <div class="lang-group"><span class="label">Supported, not yet measured</span>
+      <ul class="chips"><li>JavaScript</li><li>TypeScript</li><li>Ruby</li><li>PHP</li><li>Rust</li><li>C#</li><li>C</li><li>C++</li></ul></div>
+    <div class="lang-group"><span class="label">Infrastructure</span>
+      <ul class="chips"><li>Dockerfile</li><li>Terraform</li></ul></div>
+  </div>
+  <p class="center note">Want your language measured? Send a project where AFVURE got it wrong.</p>
+</section>
+
+<!-- 5 what you get -->
+<section class="block" id="example">
+  <h2 class="center reveal">What you get</h2>
+  <p class="center muted lede reveal">Not a score. A path you can check yourself, one quoted line at a time.</p>
+  <div class="chain panel reveal" id="chain">
+    <div class="panel-head"><span>fastpress 1.2 · parser flaw</span><span class="verdict">chain · <b>sure</b></span></div>
+    <ol>
+      <li><span class="mono loc">requirements.txt:1</span><code>fastpress==1.2</code><span class="why">the project uses an affected version</span><span class="ok">confirmed</span></li>
+      <li><span class="mono loc">web/app.py:11</span><code>@app.post("/convert")</code><span class="why">a door anyone can call, no sign-in</span><span class="ok">confirmed</span></li>
+      <li><span class="mono loc">web/app.py:13</span><code>data = request.get_data()</code><span class="why">data from outside comes in</span><span class="ok">confirmed</span></li>
+      <li><span class="mono loc">web/app.py:14</span><code>fastpress.parse(data)</code><span class="why">it reaches the flawed function</span><span class="ok">confirmed</span></li>
+    </ol>
+    <div class="panel-foot mono">gain: <b>stop:web</b> · an attacker could take the web service down</div>
+  </div>
+  <p class="center note">A simplified example from the paper. Results are ordered: sure chains, then chains with a weak link, then unsettled, then ruled out.</p>
+</section>
+
+<!-- 6 privacy -->
+<section class="block" id="privacy">
+  <h2 class="center reveal">Stays on your machine.</h2>
+  <div class="grid3">
+    <article class="card reveal"><div class="term"><span class="t-h">your Mac</span><span>scan <i>local</i></span><span>code map <i>local</i></span><span>results <i>~/.afvure</i></span></div>
+      <h3>Local by default</h3><p>Scanning, the code map and every result stay on your disk. No account, no analytics, no crash reports.</p></article>
+    <article class="card reveal"><div class="term"><span class="t-h">claude code</span><span>lines the agents read</span><span>secrets <i>masked</i></span><span>your code <i>never run</i></span></div>
+      <h3>Agents through Claude Code</h3><p>The lines the agents read go to Anthropic through your own Claude Code, the same as when you use it yourself. Secret values never reach a prompt.</p></article>
+    <article class="card reveal"><div class="term"><span class="t-h">public feeds</span><span>Trivy database</span><span>EPSS · CISA KEV</span><span><i>downloaded whole</i></span></div>
+      <h3>Nothing about you</h3><p>Vulnerability data is downloaded whole, once a day, so no request says which CVEs you have.</p></article>
+  </div>
+</section>
+
+<!-- 7 results -->
+<section class="block" id="results">
+  <h2 class="center reveal">Honest results.</h2>
+  <p class="center muted lede reveal">We measured it and wrote down what didn't work too.</p>
+  <div class="stats">
+    <div class="stat reveal"><b>30 / 30</b><span>sure chains that were real, on synthetic projects with known answers (36 / 36 for the tuned version)</span></div>
+    <div class="stat reveal"><b>1 of 5</b><span>real attack chains found sure, across 41 cases from 20 open-source repositories</span></div>
+    <div class="stat reveal"><b>≈</b><span>answering "not exploitable" everywhere did about as well overall on the real cases</span></div>
+  </div>
+  <p class="center muted lede reveal">Real code is harder: the path often runs through a library whose code isn't in the repository. An automatic prompt search (GEPA) did not beat the hand-written instructions on held-back projects, so they were kept. The paper explains why.</p>
+</section>
+
+<!-- 8 install -->
+<section class="block" id="install">
+  <h2 class="center reveal">Install</h2>
+  <div class="install">
+    <ol class="steps reveal">
+      <li><b>Download</b> the <code>.dmg</code> from the <a href="https://github.com/pradhuman2022/afvure/releases/latest">latest release</a> and drag AFVURE into Applications.</li>
+      <li><b>First launch:</b> macOS says it can't check the developer (the app isn't notarized yet). Open System Settings › Privacy &amp; Security and click <b>Open Anyway</b>. Once.</li>
+      <li><b>Have Claude Code</b> installed and logged in. The agents run through it.</li>
+    </ol>
+    <div class="reveal">
+      <div class="panel code"><div class="panel-head"><span>check the download</span></div><pre>shasum -a 256 afvure-*-mac-arm64.dmg
+# compare with the .sha256 file on the release</pre></div>
+      <p class="note">Needs a Mac with Apple silicon. Linux and Windows: run from source, see the README.</p>
+    </div>
+  </div>
+</section>
+
+<!-- 9 paper -->
+<section class="block" id="paper">
+  <h2 class="center reveal">The paper</h2>
+  <div class="paper panel reveal">
+    <p class="mono muted">Technical report · 12 pages</p>
+    <h3>AFVURE, an Agentic Framework for Vulnerability Ranking based on Exploitability: Proof by Quoted Line, and a Negative Result for Guarded Prompt Evolution</h3>
+    <p class="muted">Pradhuman Shankar</p>
+    <p>Two agents, one handbook: every claim rests on a quoted line that code re-reads and a second agent tries to refute. We test whether "sure" can be trusted on synthetic and real projects, and whether a guarded prompt search improves the agents. Prompts, label review and every marking are released with it.</p>
+    <div class="ctas">
+      <a class="btn" href="https://github.com/pradhuman2022/afvure/blob/main/paper/afvure.pdf">Read the PDF</a>
+      <a class="btn ghost" href="https://github.com/pradhuman2022/afvure/tree/main/paper/anc">Data and prompts</a>
+    </div>
+    <details class="cite"><summary>Cite</summary><pre>@techreport{shankar2026afvure,
+  title  = {AFVURE, an Agentic Framework for Vulnerability Ranking
+            based on Exploitability: Proof by Quoted Line, and a
+            Negative Result for Guarded Prompt Evolution},
+  author = {Shankar, Pradhuman},
+  year   = {2026},
+  note   = {Technical report}
+}</pre></details>
+  </div>
+</section>
+
+<!-- 10 faq -->
+<section class="block" id="faq">
+  <h2 class="center reveal">Questions</h2>
+  <div class="faq reveal">
+    <details><summary>Is it free?</summary><p>Yes, AFVURE is open source under Apache-2.0. The agents run through Claude Code, which you need your own access to.</p></details>
+    <details><summary>Is my code uploaded?</summary><p>The scan and code map never leave your machine. The lines of code the agents read are sent to Anthropic through your Claude Code. Secret values are masked first.</p></details>
+    <details><summary>Does it run my code?</summary><p>No. The agents can only read files through a fixed set of read-only tools. Nothing in your project is executed.</p></details>
+    <details><summary>Why does macOS warn me?</summary><p>The app is signed but not yet notarized by Apple. Use Open Anyway once in Privacy &amp; Security. Notarization is planned.</p></details>
+    <details><summary>Linux or Windows?</summary><p>Not packaged yet. The Python core runs from source; the README explains how.</p></details>
+    <details><summary>How accurate is it?</summary><p>On test projects every chain it called sure was real. On real projects it found one of five real chains. The paper has every number, including what failed.</p></details>
+  </div>
+</section>
+
+<section class="block center cta-end">
+  <h2 class="reveal">Find the few that matter.</h2>
+  <p class="muted lede reveal">Free, open source, on your own machine.</p>
+  <div class="ctas center reveal">
+    <a class="btn" href="https://github.com/pradhuman2022/afvure/releases/latest">Download for Mac</a>
+    <a class="btn ghost" href="https://github.com/pradhuman2022/afvure">View on GitHub</a>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="brand"><img src="logo.svg" alt="" width="22" height="22"><span>AFVURE</span></div>
+  <p class="muted">Apache-2.0 · built by Pradhuman Shankar · <a href="mailto:pradhuman.learning@gmail.com">pradhuman.learning@gmail.com</a></p>
+  <p class="muted">A defensive tool. Please report wrong results, not exploits.</p>
+  <div class="wordmark" aria-hidden="true">AFVURE</div>
+</footer>
+
+<script type="module" src="main.js"></script>
+</body>
+</html>
