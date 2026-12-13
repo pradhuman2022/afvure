@@ -109,8 +109,14 @@ async function hero() {
     const w = canvas.clientWidth, h = canvas.clientHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    camera.position.z = w / h < 1 ? 22 : 16;  // narrow screens: step back so the whole chain fits
-    scene.position.x = w / h < 1.2 ? 0 : 2.9; scene.position.y = w / h < 1.2 ? 0 : -0.3;  // wide screens: the chain sits in the right half, beside the text
+    const a = w / h, twoCol = innerWidth > 960;  // same breakpoint as style.css
+    if (twoCol) {  // chain sits in the right half beside the text; step back on tall windows so it still fits there
+      camera.position.z = 16 * Math.max(1, 1.8 / a);
+      scene.position.set(0.35 * Math.tan(THREE.MathUtils.degToRad(16)) * camera.position.z * a, -0.3, 0);
+    } else {  // stacked hero: chain centred under the text
+      camera.position.z = a < 1 ? 22 : 12;
+      scene.position.set(0, 0, 0);
+    }
     camera.updateProjectionMatrix();
     if (held !== null) frame(held);
   }
