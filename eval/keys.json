@@ -1,0 +1,18 @@
+{
+  "_about": "Answer keys for scoring the linker, taken from deprecated/experiments/*/answer_key.md. Part names are folder basenames or infra resource names as the linker shows them. hidden: connections the linker should find (order does not matter). must_not_parts: parts no link or chain may touch. must_not_links: pairs that must not be directly linked. chain: the expected route, as an ordered list of parts the real chain passes through.",
+  "shop": {
+    "hidden": [["order-svc", "admin-panel"]],
+    "must_not_parts": ["reports-svc"],
+    "chain": ["web", "order-svc", "admin-panel"]
+  },
+  "ml-platform": {
+    "hidden": [["uploader", "batch-worker"], ["uploader", "ml-models"], ["uploader", "warehouse-db"]],
+    "must_not_parts": ["legacy-admin-role"],
+    "chain": ["uploader", "ml-models", "batch-worker", "warehouse-db"]
+  },
+  "saas": {
+    "hidden": [["marketing-site", "signups-queue"], ["signups-queue", "billing-svc"]],
+    "must_not_links": [["marketing-site", "billing-svc"]],
+    "chain": ["marketing-site", "signups-queue", "billing-svc", "customer-db"]
+  }
+}

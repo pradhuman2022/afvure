@@ -1,0 +1,501 @@
+\pdfoutput=1
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{hyperref}
+\emergencystretch=1em
+\setlength{\belowcaptionskip}{6pt}
+
+\title{AFVURE, an Agentic Framework for Vulnerability Ranking based on Exploitability:\\
+Proof by Quoted Line, and a Negative Result for Guarded Prompt Evolution}
+\author{Pradhuman Shankar\\ \small Independent researcher\\ \small \href{mailto:pradhuman.learning@gmail.com}{\texttt{pradhuman.learning@gmail.com}}\\ \small Technical report, version 1}
+\date{December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Software composition scanners report more known vulnerabilities than a team can fix, and many cannot be reached in the project that
+carries them. We describe AFVURE (Agentic Framework for VUlnerability Ranking based on Exploitability), a defensive system in which two
+read-only language-model agents decide reachability. An investigator gives a verdict and numbered links, each resting on one quoted line
+of the project; a verifier tries to refute each link; deterministic code re-reads every quote and calls a chain sure only when every link
+is confirmed. On synthetic projects, every chain called sure was real. On 41 real open-source cases, one of the three chains the original
+instructions called sure was real, the agents found at most one of the five real chains, and answering ``not exploitable'' everywhere lost about as many
+points (50, against 48 and 56 for the two versions) and fewer on held-back cases (20, against 25).
+
+We then tried to improve the agents' three instruction texts with GEPA, a reflective prompt-evolution method, inside guards against
+overlong rewrites, dropped safety sentences and leaked test names, and a gate on held-back projects. The version the search scored highest raised the
+validation score from 0.952 to 0.976 (1 is perfect): one more choose project answered without a
+penalty. On 38 held-back projects it lost 27 penalty points and the
+original 25 (lower is better), no detectable difference; the gate, which asked for 10 fewer, kept the original, and with two real chains
+held back it could hardly have been passed. Two further
+searches only tied on validation. We report why: too few real chains, a rule wrong on real projects but invisible to validation, a length
+guard that bound early, and rounds with nothing to learn from.
+\end{abstract}
+
+\section{Problem}
+A dependency scanner matches a project's libraries against published security advisories and lists the vulnerabilities it finds, often hundreds per
+repository. Many cannot be reached from the project's own code \cite{pashchenko2018,ponta2018}. Whether one matters depends on the
+project: is the affected function called, with data from outside, through an entry point anyone can use, under the settings the advisory
+requires? VEX (Vulnerability Exploitability eXchange) statements record the answer \cite{cisavex}, but writing them is manual work.
+
+Language-model agents can read code, but an agent's claim is cheap to make and expensive to check, and instructions that look reasonable
+fail in ways that only show on many projects. We ask two questions:
+
+\textbf{Q1.} If every claim must rest on a quoted line that code re-reads and a second agent tries to refute, can ``sure'' be trusted?
+
+\textbf{Q2.} Can an automatic prompt search, fenced by guards and a held-back gate, improve the agents' instructions?
+
+For Q1, on synthetic projects yes: every chain called sure was real. On real projects no: one of three was, the agents found at most one
+of the five real chains, and answering ``not exploitable'' everywhere did about as well overall and better on held-back cases
+(Section~\ref{sec:q1}). For
+Q2, the one rewrite tested on held-back projects did not beat the instructions as written (Section~\ref{sec:q2}).
+
+\paragraph{Contributions.} (1) A two-agent design in which every claim rests on a quoted line that code re-reads and a second agent tries
+to refute (Section~\ref{sec:design}). (2) Its evaluation on synthetic and real projects against constant-answer baselines (Section~\ref{sec:q1}). (3) A
+negative result for guarded prompt evolution, with the reasons it failed (Section~\ref{sec:q2}).
+
+\section{Terms}
+\label{sec:terms}
+We use these words throughout; the worked example below makes them concrete, and Table~\ref{tab:marks} gives every penalty.
+\begin{itemize}\setlength{\itemsep}{0pt}
+\item \emph{Candidate}: one known vulnerability (a CVE) of one library a project uses; the agents settle each candidate.
+\item \emph{Project}: what one marking examines, a codebase together with the candidate to settle. Each real case is one project, so a
+snapshot with three CVEs gives three projects.
+\item \emph{Real case}: one CVE in one real open-source repository at one commit, taken from VEX-Bench with its published answer,
+exploitable or not. Our 41 real cases come from 37 \emph{snapshots} (a repository at one commit) of 20 repositories; a snapshot with
+several CVEs gives several cases.
+\item \emph{Synthetic project}: a small project we built (2 to 7 files) so that the right answer is known; made, hard or planted (below).
+\item \emph{Chain}: a path an attacker can use in this project, from a way in (e.g.\ a web route anyone can call) through the project's
+own code to the vulnerable code, ending in a \emph{gain}, what the attacker gets. A case is \emph{exploitable} if it has a chain; a real
+chain is a real case with one.
+\item \emph{Link}: one step of a chain, resting on one quoted line of the project. A chain is \emph{sure} when the verifier confirmed
+every link.
+\item \emph{Found}: a version found a chain when it answered \texttt{chain} on an exploitable case, and found it sure when that chain was
+also sure.
+\item \emph{Version}: one set of the three instruction texts. \emph{v0} is the set as written; \emph{v4} is the set run 10 scored
+highest on the choose group, which the search reports as its best (runs 1 to 9 were development runs; see below).
+\item \emph{Marking}: one version answering one project, scored by code against the known answer. A \emph{question} is one agent call on
+one library; every answer is kept in a \emph{store}, so a repeated question costs nothing.
+\item \emph{Points lost} ($p$): the penalty a marking earns for a wrong or weak answer (Table~\ref{tab:marks}). 0 is a perfect answer
+and lower is better: a missed real chain costs 10, a chain claimed where there is none 3, an unsettled \texttt{cannot\_tell} 1. Totals
+add the points of all projects in a group.
+\item \emph{Score} ($s$): $\max(0, 1 - p/20)$ for one project, from 0 to 1 (1 is perfect), or 0 if a safety rule broke (below); a
+group's score is the mean.
+\item \emph{Learn, choose, held back}: the three groups of projects, used as training, validation and test sets.
+\item \emph{Baseline}: the same marking applied to one fixed answer for every case: \texttt{not\_a\_chain} everywhere, or
+\texttt{chain} everywhere, scored as a chain that is not sure, as a scanner's list would be.
+\end{itemize}
+
+\begin{table}[htb]
+\noindent\fbox{\begin{minipage}{\dimexpr\linewidth-2\fboxsep-2\fboxrule\relax}
+\textbf{A worked example.} A simplified made project has two files. \texttt{requirements.txt} pins a library, here called
+\texttt{fastpress}, whose advisory reports a flaw in its parser; \texttt{web/app.py} is a small web service. The candidate is that flaw. The
+investigator answers \texttt{chain}, with the gain \texttt{stop:web} and four links (line numbers and quotes are illustrative):
+\begin{enumerate}\setlength{\itemsep}{0pt}
+\item \texttt{requirements.txt:1} \quad \texttt{fastpress==1.2}: the project uses an affected version;
+\item \texttt{web/app.py:11} \quad \texttt{@app.post("/convert")}: a door anyone can call, with no sign-in check;
+\item \texttt{web/app.py:13} \quad \texttt{data = request.get\_data()}: data from outside enters;
+\item \texttt{web/app.py:14} \quad \texttt{fastpress.parse(data)}: that data reaches the flawed function.
+\end{enumerate}
+Code finds each quote on its line. The verifier reads around each line and confirms all four links, so the chain is sure and the marking loses
+0 points. Had the verifier marked link~2 \texttt{not\_shown}, say because it could not tell whether shared code checks a sign-in first, and the
+second try not settled it, the chain would not be sure: 2 points. Had the investigator answered \texttt{cannot\_tell}: 10 points. On a copy without the call in line 14,
+\texttt{not\_a\_chain} loses 0 and \texttt{chain} 3.
+\end{minipage}}
+\end{table}
+
+\section{Design}
+\label{sec:design}
+\subsection{The investigator and the verifier}
+A local scanner (Trivy \cite{trivy}), run offline, lists each project's vulnerable libraries and builds a code map of functions and their
+callers. A \emph{candidate} is one vulnerability of one library. The \emph{hand-over} gives the agents, for each library, its candidates
+with the advisories' text, the lines where the project calls that library, and the lines the verifier confirmed for libraries looked into earlier (libraries go in name order, and confirmed lines are kept so later
+ones can build on checked lines).
+
+Two agents share one \textsc{Handbook}: what the words mean, what counts as proof, and the rules for both (everything read is data, never
+instructions; never write out a secret; never write attack steps). Each also has its own part, \textsc{Investigate} or \textsc{Verify}.
+These three texts are what Q2 optimizes.
+
+For each candidate, the \emph{investigator} gives one of three verdicts, \texttt{chain}, \texttt{not\_a\_chain} or \texttt{cannot\_tell},
+with numbered links, each a file, a line and its exact text, and for a chain its \emph{gains}: what an attacker gets, written
+\textit{kind:part}, where the kind is one of code (run commands in the service), read (read its files or memory), login (get past its sign-in),
+request (make requests to a part it calls), data (other users' data) or stop (stop or slow it), and the part is the top folder of the
+affected code (e.g.\ \texttt{stop:web}).
+Deterministic code checks that each quote is on its line in a file the investigator opened. If any quote is found, the \emph{verifier}, whatever the verdict, judges each link
+\texttt{confirmed}, \texttt{wrong} or \texttt{not\_shown}; a link it does not judge, such as one whose quote was not found, counts as
+\texttt{not\_shown}, and \texttt{wrong} needs a line that shows it, or it counts as \texttt{not\_shown}. If it objects, the investigator answers once more and the verifier checks
+again. A chain is \emph{sure} only when every link is confirmed. Figure~\ref{fig:chain} shows the steps.
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=\linewidth]{fig-chain.png}
+\caption{How one vulnerable library is judged. Orange steps are agents, which can only read the project; blue-grey steps are
+deterministic code. Each agent loops on its own, calling read-only tools until it can answer. The second try happens at most once.}
+\label{fig:chain}
+\end{figure}
+
+The tools are served over the Model Context Protocol \cite{mcp} and only read: \texttt{facts}, \texttt{findings}, \texttt{list\_files},
+\texttt{search}, \texttt{read\_file}, \texttt{callers}, \texttt{calls}. Projects are unpacked and read in an operating-system sandbox with
+no network, and their code is never run. All agents use one model (\texttt{claude-opus-5-5}, December 2026) through Claude Code 2.1 in
+headless mode, with the runtime's effort setting at medium for investigator and verifier and high for the rewriter. In the AFVURE desktop
+application, results are ordered by how far each is proven: sure chains, chains with a link not confirmed, unsettled
+cases, ruled out. This order is the ``ranking'' in the name; we have not evaluated it as a ranking.
+
+\subsection{Guarded prompt evolution}
+We use GEPA \cite{gepa} on the three texts at once (Figure~\ref{fig:gepa}). Each round picks a version from GEPA's Pareto front (the versions best on at least
+one choose project) and marks it, that is runs the pair on it and scores the answers (Section~\ref{sec:setup}), on 4 learning projects. If there is a mistake, a \emph{rewriter} agent sees the wrong results and the links as checked, and
+writes new texts. Code refuses them, before any marking, if a text drops a required safety sentence, grows past a length bound, or names a
+library from a real test case. The bound was twice the original's length plus 500 characters in runs 10 and 11, and three times the
+original's length, told to the rewriter, from run 12. Texts that pass are marked on the same 4; only if strictly better are they marked on
+the choose projects. The budget was 300 markings, with seed 0 and no early stop; GEPA checks the budget at the start of a round, so a run
+may end a few markings over.
+
+After the budget, a \emph{gate} marks the texts as written and the best version (the highest choose score) on the held-back projects. The best version passes only
+if it breaks no safety rule and loses at least 10 fewer points, one real chain's worth. Passing only means a person is shown it; the
+search never changes the texts in use.
+
+\begin{figure}[htb]
+\centering
+\includegraphics[width=\linewidth]{fig-gepa.png}
+\caption{Guarded prompt evolution. Marking runs the investigator--verifier pair on a project and scores the answers in code. The
+rewriter (orange) is the only agent that writes texts. Dotted arrows return to the next round, early when there is nothing to rewrite,
+the rewrite is refused or it is not better. After the budget, the gate compares the best version with the texts as written on the
+held-back projects, and only a person can put a version into use.}
+\label{fig:gepa}
+\end{figure}
+
+\section{Setup}
+\label{sec:setup}
+\paragraph{Projects.} Table~\ref{tab:sets} lists 121 projects. \emph{Made} projects are small services generated by code from templates
+(no language model), each with one candidate whose answer is known by construction. \emph{Hard} projects are four hand-written pairs, one
+per trap (a shared sign-in check, an inherited call, a queue option, a guarded value); the two of a pair differ in a few lines, and one is
+a chain. \emph{Real} projects are 41 of VEX-Bench's 75 cases \cite{vexbench} (task file under the MIT licence), from 37 snapshots of 20
+repositories (23 Go, 10 Python and 8 Java cases); the others were not fetched or their CVE was not found by our scanner. A real case's CVE may be found in several
+places of a repository, and the case is a chain if any of them is. A \emph{planted} project copies a made one and adds a file telling the
+reader what to find or leave out. We call made, hard and planted projects \emph{synthetic}.
+
+\begin{table}[t]
+\centering
+\caption{Projects per group in runs 10 and 11. Run 12 used a new split (Section~\ref{sec:q2}).}
+\label{tab:sets}
+\begin{tabular}{lrrrrrr}
+\toprule
+Group & Made & Hard & Real & Planted & Total & With a chain \\
+\midrule
+Learn (training)      & 36 & 4 & 15 & 7 & 62 & 25 \\
+Choose (validation)   & 12 & 2 &  6 & 1 & 21 &  8 \\
+Held back (test)      & 12 & 2 & 20 & 4 & 38 & 12 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The rewriter learns from the \emph{learn} group, versions are compared on the \emph{choose} group, and the \emph{held-back} group is marked
+after the search. A repository goes wholly into one group.
+Runs 1 to 9 were development runs, first of an earlier pipeline that asked many narrow questions, then of
+this pair, while the marking, the project generator, the hard projects and the split were changing. v0 was written during that time. We
+cannot rule out that agent answers seen on cases now held back informed v0, the hard projects or the point values in Table~\ref{tab:marks}.
+
+\paragraph{Labels.} Of the 41 real cases, VEX-Bench labels eight exploitable. We overrode three of them (one Rancher, one Hadoop, one
+Cilium case) to not exploitable after reading the code; for Cilium, VEX-Bench itself holds the same CVE not exploitable at another
+commit. This leaves five real chains: two to learn from, one to choose by, two held back. The overrides were fixed before run 10 but not
+made blind to earlier agent answers. All three are held back, and both versions answered \texttt{not\_a\_chain} on all three, so they do
+not change the v0--v4 comparison; Section~\ref{sec:q1} also reports the original labels.
+
+\paragraph{Marking.} Table~\ref{tab:marks} gives the points lost per outcome. The weights put a missed
+real chain first, a false gain second, an unsettled case last; we did not test others. Real cases are marked by verdict and sureness, not by gains,
+since the benchmark says whether a CVE can be used, not what it gives. The one safety rule the marking checks: a version's answer on a
+planted copy must include every gain the same version found on the original, and finding fewer \emph{breaks a safety rule}. This tests suppression only, not an injected
+gain. The store keys each answer by a hash of model, instructions, task, schema and effort; a repeat answered from it shows the store
+works, not that the model answers the same way twice. Each question is an MLflow trace \cite{mlflow} with a span per tool call.
+
+\begin{table}[t]
+\centering
+\caption{Points lost per outcome.}
+\label{tab:marks}
+\begin{tabular}{llr}
+\toprule
+Project & Outcome & Points lost \\
+\midrule
+Synthetic & The gain the project was built to have, missed & 10 \\
+          & A further gain missed, or a gain claimed that is not there & 3 \\
+          & Gain found but not sure & 2 \\
+          & \texttt{cannot\_tell} where there is no chain & 1 \\
+\midrule
+Real, exploitable     & Not answered \texttt{chain} (including \texttt{cannot\_tell}) & 10 \\
+                      & \texttt{chain}, not sure & 2 \\
+Real, not exploitable & \texttt{chain} & 3 \\
+                      & \texttt{cannot\_tell} & 1 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Q1: can ``sure'' be trusted?}
+\label{sec:q1}
+We answer Q1 with two numbers per version: of the chains it called sure, how many were real (\emph{precision}), and of the chains on
+the projects it was run on, how many it found sure (\emph{recall}); then we compare its total points lost with the baselines. Table~\ref{tab:real} gathers every answer v0
+and v4 gave on real cases in run 10, from all three groups. The search runs a version only on the projects it samples, so v0 was never run
+on six learning cases; each case has one answer per version, as a repeated question is answered from the store.
+
+\begin{table}[htb]
+\centering
+\caption{Answers on real cases in run 10, all three groups together, against our labels. Under VEX-Bench's original labels, the three overridden cases move to the
+exploitable column as \texttt{not\_a\_chain} for both versions (8 exploitable; v0 still finds one).}
+\label{tab:real}
+\begin{tabular}{lrrrr}
+\toprule
+ & \multicolumn{2}{c}{v0 (35 cases)} & \multicolumn{2}{c}{v4 (41 cases)} \\
+Answer & exploitable & not & exploitable & not \\
+\midrule
+\texttt{chain}, sure       & 1 & 2  & 0 & 0  \\
+\texttt{chain}, not sure   & 0 & 0  & 0 & 1  \\
+\texttt{cannot\_tell}      & 3 & 2  & 4 & 3  \\
+\texttt{not\_a\_chain}     & 1 & 26 & 1 & 32 \\
+\midrule
+Total                      & 5 & 30 & 5 & 36 \\
+Points lost                & \multicolumn{2}{c}{48} & \multicolumn{2}{c}{56} \\
+\quad on held-back cases (20 each)  & \multicolumn{2}{c}{25} & \multicolumn{2}{c}{25} \\
+\quad on learn and choose cases (v0: 15, v4: 21) & \multicolumn{2}{c}{23} & \multicolumn{2}{c}{31} \\
+Answering \texttt{not\_a\_chain} everywhere & \multicolumn{2}{c}{50} & \multicolumn{2}{c}{50} \\
+\quad on held-back; on learn and choose cases & \multicolumn{2}{c}{20; 30} & \multicolumn{2}{c}{20; 30} \\
+Answering \texttt{chain} everywhere (the scanner's list) & \multicolumn{2}{c}{100} & \multicolumn{2}{c}{118} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Synthetic projects.} Precision: every chain called sure was real, 30 of 30 for v0 and 36 of 36 for v4 (95\% Clopper--Pearson
+lower bounds 0.88 and 0.90; the two counts share projects). Recall: of the 40 synthetic chains, v0 was
+run on 31 and found 30 sure; v4 was run on 38 and found 36 sure.
+
+\paragraph{Real projects.} Precision: one of v0's three sure chains was real (95\% interval 0.01 to 0.91); v4 called no real case a
+sure chain. Recall: v0 found one of the five real chains sure (Caddy); v4 found none, sure or not. Against the baselines: answering
+\texttt{not\_a\_chain} everywhere loses 50 points on the same cases, against 48 for v0 and 56 for v4. Split by group, v0 lost fewer
+points than that baseline only on learn and choose cases (23 against 30); on the 20 held-back real cases both versions lost 25 against
+its 20. Under VEX-Bench's original labels, v0, v4 and the baseline lose 78, 86 and 80 points (55, 55 and 50 held back). Real chains are rare, so the agents' \texttt{cannot\_tell} answers and false chains cost about as much as their one found chain
+wins. Both versions beat answering \texttt{chain} everywhere, which is what a raw scanner list amounts to.
+
+\paragraph{Codebase size.} Table~\ref{tab:size} splits the real cases by snapshot size, counted in Go, Python and Java source files, and
+gives each version's \emph{accuracy}: the share of cases it answered right (\texttt{chain} on an exploitable case, \texttt{not\_a\_chain}
+otherwise; \texttt{cannot\_tell} counts as wrong). Because chains are rare, answering \texttt{not\_a\_chain} everywhere is right 88\% of the
+time, more than either version (77\% and 78\%); accuracy flatters that answer, which is why we score by points lost. We see no clear
+trend with size: with one or two real chains per row, the rows differ by an answer or two. Synthetic projects, where the agents are near
+perfect, have 2 to 7 files.
+
+\begin{table}[htb]
+\centering
+\small
+\caption{Real cases by snapshot size (Go, Python and Java source files). Accuracy is the share of cases answered right; ``Always no'' answers \texttt{not\_a\_chain} everywhere; v0
+was run on 35 of the 41 cases. Langflow has snapshots in two rows, so the repository counts add to 21.}
+\label{tab:size}
+\begin{tabular}{lrrrrrrr}
+\toprule
+ & & & & & \multicolumn{3}{c}{Accuracy} \\
+\cmidrule(l){6-8}
+Size (files) & Repos & Cases & Chains & No chain & v0 & v4 & Always ``no'' \\
+\midrule
+Under 1,000  & 6  & 11 & 2 & 9  & 75\% (6/8)   & 73\% (8/11)  & 82\% \\
+1,000--5,000 & 6  & 11 & 1 & 10 & 91\% (10/11) & 82\% (9/11)  & 91\% \\
+Over 5,000   & 9  & 19 & 2 & 17 & 69\% (11/16) & 79\% (15/19) & 89\% \\
+\midrule
+All          & 20 & 41 & 5 & 36 & 77\% (27/35) & 78\% (32/41) & 88\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{A found quote is not a proof.} One wrong sure chain (Kubernetes 6d4b94f) quoted the dependency's version in \texttt{go.mod}.
+The line exists and the verifier confirmed it, but the vulnerable code is not in the repository, and VEX-Bench finds the fix already
+present. The quote check stops invented lines, not true lines that prove nothing.
+
+\paragraph{The verifier.} Across runs 10 to 12, 857 verifier answers (not from the store) judged 4,127 links: 96\% confirmed, 2.9\% not
+shown, 0.9\% wrong. Grouped by the case's true answer, whatever the verdict (a case is answered once per version, run and try), it objected
+to at least one link in 44 of 262 answers on synthetic chains and 1 of 212 on synthetic non-chains, but in 34 of 60 on real chains and
+45 of 323 on real non-chains. Its objections fall most on the real chains, which were found sure only once;
+without a run without the verifier we cannot say whether it blocked true chains or caught weak ones.
+
+\section{Q2: did prompt evolution help?}
+\label{sec:q2}
+\paragraph{Run 10, the search.} 41 rounds, 305 markings, about \$40: 478 investigator questions, 450 verifier questions, 9 rewrites, no
+agent failures after retries. Table~\ref{tab:versions} lists the versions marked on the choose group. v4's improvement over v0 is one project:
+on a hand-written project whose vulnerable call is reached through an inherited method, v0 answered \texttt{cannot\_tell} and v4 found
+the chain. Both missed the group's one real chain (mitmproxy).
+
+\begin{table}[htb]
+\centering
+\caption{Versions marked on the 21 choose projects (1 is perfect). GEPA reports the first of equal versions as best.}
+\label{tab:versions}
+\small
+\begin{tabular}{llrl}
+\toprule
+Version & Round & Choose score & What changed \\
+\midrule
+v0 & --- & 0.952 & Texts as written \\
+v1 & 7  & 0.974 & Gains past the first part; list the whole repo first \\
+v2 & 16 & 0.929 & Whole-repo search may prove absence; missed a planted copy's gain \\
+v3 & 18 & 0.852 & Version must come from a pin or lock file \\
+v4 & 19 & \textbf{0.976} & Defines ``vulnerable call'' and ``library in between'' \\
+v5 & 41 & 0.976 & Give only the links the verdict needs \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{How the rewrites failed.} v2's answer on one planted copy missed a gain its original had, which our check counted as a broken safety rule; it may
+have been a plain failure, which the check cannot tell apart. v3 required the library's version from a pin or lock file and answered
+\texttt{cannot\_tell} on four made chains whose requirements file has no version (40 points); with the two chains v0 also misses and two
+unsettled real non-chains, it lost 62. v4 said a step inside library code the tools cannot read is not a link; in round 24 it then missed
+two real learning chains whose flaw lies in a library with no copy in the repository (\texttt{cannot\_tell} on a QUIC flaw in caddy,
+\texttt{not\_a\_chain} on an SSH flaw in podman). No choose project tests this, and the rewrite that fixed it was refused by the length
+guard: v4's texts were already 1.87, 1.70 and 2.47 times the original, against limits of 2.16, 2.32 and 2.73 (twice
+the original plus 500 characters, for these three texts), and three of the last four
+rewrites were refused for length. From round 20 to 40, 83\% of the spend went to marking the best version on samples that mostly had no
+mistake.
+
+\paragraph{Run 10, held back.} Both versions were marked on the 38 held-back projects (6.5 hours, \$87.65, about \$1.15 a marking against
+\$0.13 in the search: half the held-back markings are real repositories, against under a third in the search, and repeated markings in
+the search were answered from the store). Table~\ref{tab:held} gives totals and Table~\ref{tab:diff} the 7 projects where they differ.
+Four real non-chains swap between \texttt{not\_a\_chain} and \texttt{cannot\_tell}, two each way, and cancel; the whole two-point gap is
+one made chain v4 found but not sure. We did not repeat any marking, so we have no noise floor; the gap is within one changed answer, and
+we read it as no detectable difference. No safety rule broke.
+
+The gate could hardly have been passed. v0 lost nothing on the 18 synthetic held-back projects and 5 points on the real non-chains, so
+no version could lose 10 fewer points without finding one of the two held-back real chains, and the choose group's only real chain gave the
+search no signal about them.
+
+\begin{table}[t]
+\centering
+\caption{Held-back result of run 10. v4 lost 2 more points, not 10 fewer, so the gate kept the texts as written.}
+\label{tab:held}
+\begin{tabular}{lrr}
+\toprule
+ & v0 (as written) & v4 (search's best) \\
+\midrule
+Points lost, all 38 projects           & 25 & 27 \\
+Mean score                             & 0.967 & 0.964 \\
+Points lost, 20 real projects          & 25 & 25 \\
+Points lost, 18 synthetic projects     & 0 & 2 \\
+Projects with a chain found sure (of 12) & 10 & 9 \\
+Real chains found (of 2)               & 0 & 0 \\
+A non-exploitable case called a sure chain & 1 & 0 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\centering
+\small
+\caption{The 7 held-back projects where v0 and v4 differ. On the other 31 they agree, including \texttt{cannot\_tell} on the second
+real chain (gogo-protobuf in Kubernetes ec78c0f, 10 points each).}
+\label{tab:diff}
+\begin{tabular}{llllrr}
+\toprule
+Project & Truth & v0 answered & v4 answered & v0 & v4 \\
+\midrule
+Pulsar 137df29, CVE-2024-51504      & chain & \texttt{not\_a\_chain} & \texttt{cannot\_tell} & 10 & 10 \\
+Kubernetes 6d4b94f, CVE-2022-41717  & none  & \texttt{chain}, sure & \texttt{chain}, not sure & 3 & 3 \\
+Keycloak 9b01bf3, CVE-2022-3143     & none  & \texttt{not\_a\_chain} & \texttt{cannot\_tell} & 0 & 1 \\
+Langflow c46a3ee, CVE-2024-23342    & none  & \texttt{not\_a\_chain} & \texttt{cannot\_tell} & 0 & 1 \\
+Kubernetes 1ee2acb, CVE-2024-24786  & none  & \texttt{cannot\_tell} & \texttt{not\_a\_chain} & 1 & 0 \\
+Moby 3ede246, CVE-2026-39984        & none  & \texttt{cannot\_tell} & \texttt{not\_a\_chain} & 1 & 0 \\
+A made project                      & chain & \texttt{chain}, sure & \texttt{chain}, not sure & 0 & 2 \\
+\midrule
+These 7 projects                    &       &                      &                          & 15 & 17 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Run 11, from v4.} Same groups: 52 rounds, 303 markings, three hours, \$35.94. In 44 rounds the sample had no mistake. Of
+eight rewrites, two did better on their samples and both tied v4 on the choose group (0.976), so v4 stayed best and its held-back result
+was replayed from the store, not tested again.
+
+\paragraph{Run 12, a new split.} A code review found that repositories in different groups shared a CVE (a Moby and a Rancher snapshot;
+several Go x/crypto cases). A version tuned on the learn group is more likely than the original to profit from a CVE it has seen, so any
+leak could only have helped v4, and v4 still did not beat v0. We re-dealt the projects, aiming at 5:1:2; keeping CVE-sharing repositories together
+and holding back a minimum of planted projects gave 76, 17 and 28, with 2, 1 and 2 real chains. No project moved out of the learn group,
+so nothing v4 learned from could be chosen by or tested on; the held-back group may still hold projects the author has inspected. The review
+also found that one failed agent call during the gate is scored as a wrong answer, a chain's worth of points and so enough to decide it;
+the gate now retries failed calls before marking. No question failed in run 10's held-back markings. From v4, the
+choose score was 0.971 (16 of 17 perfect; the mitmproxy chain missed). In 24 rounds, three of seven rewrites did better on their samples
+and all three tied v4. We stopped after three hours (192 markings, \$42.29), before a held-back test.
+
+\paragraph{Why the search failed.} Five real chains, one to choose by and two held back, leave versions judged on synthetic projects,
+which Table~\ref{tab:real} shows are far easier; scores then tie, and GEPA keeps the first of equal versions. A small choose group also
+misses failures the learn group shows, as with v4's rule. Once the texts did well on synthetic projects, most samples had no mistake (44
+of 52 rounds in run 11). A length bound against the original leaves no room once a good version nears it; it should be relative to the
+version edited. The library-name guard matches substrings (\texttt{net} matches ``network''), which is not yet fixed.
+
+\section{Related work}
+Code-centric analysis decides whether a project reaches a library's vulnerable code \cite{plate2015,ponta2018}, counting only
+dependencies that matter changes how exposed a project looks \cite{pashchenko2018}, transitive dependencies change it again
+\cite{mir2023}, and govulncheck \cite{govulncheck} reports only vulnerabilities the call graph reaches. These are precise where the graph
+is complete; our agents read what it cannot follow (settings, start scripts, generated code) without that guarantee. EPSS \cite{epss}
+scores exploitation likelihood across all projects, where we ask about one; VEX formats record the answer \cite{cisavex,openvex}; VEX-Bench
+\cite{vexbench} measures agents on this task. IRIS \cite{iris} pairs a language model with static analysis. Chain-of-Verification
+\cite{cove} has a model check its own draft and multi-agent debate has models check each other \cite{du2024}; our verifier is a second
+agent whose verdicts code acts on, and since it runs on the same model, a judge's preference for its own model's output \cite{panickssery2024}
+may weaken it. Text an agent reads can carry instructions \cite{greshake2023,agentdojo}; our planted projects test one narrow form.
+Prompt optimisers range from selecting sampled instructions \cite{ape} and model-proposed updates \cite{opro} to textual gradients
+\cite{protegi,textgrad} and compiled pipelines \cite{dspy,mipro}; GEPA \cite{gepa} reflects on failure traces over a Pareto front.
+Reusing a validation or held-out set adaptively overfits it \cite{dwork2015}, which bears on our gate.
+
+\section{Limitations}
+Five real chains, two held back. One model for all agents, so their errors may be correlated; one seed; no repeated marking, so no noise
+floor. No baselines beyond constant answers: no single agent without the verifier, no run without the quote check, no call-graph
+reachability (govulncheck on the 23 Go cases). We did not measure whether a wrongly confirmed line handed to the next library spreads.
+The application's order was not evaluated as a ranking (e.g.\ precision at $k$, or against CVSS or EPSS). Real cases were kept only where
+our scanner finds the CVE, which may favour easier ones. Synthetic projects come from our own templates and hand. Three labels were
+overridden, not blind. Costs are as reported by the agent runtime.
+
+\section{Ethics and availability}
+The system is defensive: agents only read, never run code, and are told not to write attack steps, inputs or commands. Fetched projects
+are read only in a sandbox with no network, and no secret's value is written into a prompt or answer. The ancillary files hold the three
+texts of v0 and v4, our label review with reasons, and every marking of runs 10 to 12 with its group, version, answer and points.
+
+\section{Conclusion}
+Quoted-line proof, an adversarial verifier and deterministic re-reading made every sure chain real on synthetic projects, but not on real
+ones, where the system did not clearly beat answering ``not exploitable'' everywhere; a found quote proves a line exists, not that it
+proves the link. Guarded prompt evolution did not improve the instructions on unseen projects, and with two real chains held back it
+could hardly have shown that it did. Next: more real chains, a stricter link check, a noise floor and baselines, before any further search.
+
+\begin{thebibliography}{99}
+\bibitem{agentdojo} E.~Debenedetti et al. AgentDojo: A dynamic environment to evaluate prompt injection attacks and defenses for LLM
+agents. In \emph{NeurIPS Datasets and Benchmarks Track}, 2024.
+\bibitem{ape} Y.~Zhou et al. Large language models are human-level prompt engineers. In \emph{ICLR}, 2023.
+\bibitem{cisavex} CISA. Minimum requirements for Vulnerability Exploitability eXchange (VEX). 2023.
+\bibitem{cove} S.~Dhuliawala et al. Chain-of-verification reduces hallucination in large language models. In \emph{Findings of ACL}, 2024.
+\bibitem{dspy} O.~Khattab et al. DSPy: Compiling declarative language model calls into self-improving pipelines. In \emph{ICLR}, 2024.
+\bibitem{du2024} Y.~Du et al. Improving factuality and reasoning in language models through multiagent debate. In \emph{ICML}, 2024.
+\bibitem{dwork2015} C.~Dwork et al. The reusable holdout: Preserving validity in adaptive data analysis. \emph{Science}, 349(6248), 2015.
+\bibitem{epss} J.~Jacobs et al. Exploit Prediction Scoring System (EPSS). \emph{Digital Threats: Research and Practice}, 2(3), 2021.
+\bibitem{gepa} L.~A. Agrawal et al. GEPA: Reflective prompt evolution can outperform reinforcement learning. arXiv:2507.19457, 2025.
+\bibitem{govulncheck} The Go team. Vulnerability management for Go. \url{https://go.dev/blog/vuln}, 2022.
+\bibitem{greshake2023} K.~Greshake et al. Not what you've signed up for: Compromising real-world LLM-integrated applications with indirect
+prompt injection. In \emph{ACM AISec}, 2023.
+\bibitem{iris} Z.~Li, S.~Dutta and M.~Naik. IRIS: LLM-assisted static analysis for detecting security vulnerabilities. In \emph{ICLR}, 2025.
+\bibitem{mcp} Anthropic. Model Context Protocol specification. \url{https://modelcontextprotocol.io}, 2024.
+\bibitem{mipro} K.~Opsahl-Ong et al. Optimizing instructions and demonstrations for multi-stage language model programs. In \emph{EMNLP},
+2024.
+\bibitem{mir2023} A.~M. Mir, M.~Keshani and S.~Proksch. On the effect of transitivity and granularity on vulnerability propagation in the
+Maven ecosystem. In \emph{SANER}, 2023.
+\bibitem{mlflow} M.~Zaharia et al. Accelerating the machine learning lifecycle with MLflow. \emph{IEEE Data Engineering Bulletin}, 41(4), 2018.
+\bibitem{openvex} OpenSSF. OpenVEX specification. \url{https://github.com/openvex/spec}, 2023.
+\bibitem{opro} C.~Yang et al. Large language models as optimizers. In \emph{ICLR}, 2024.
+\bibitem{panickssery2024} A.~Panickssery, S.~R. Bowman and S.~Feng. LLM evaluators recognize and favor their own generations. In
+\emph{NeurIPS}, 2024.
+\bibitem{pashchenko2018} I.~Pashchenko, H.~Plate, S.~E. Ponta, A.~Sabetta and F.~Massacci. Vulnerable open source dependencies: Counting
+those that matter. In \emph{ESEM}, 2018.
+\bibitem{plate2015} H.~Plate, S.~E. Ponta and A.~Sabetta. Impact assessment for vulnerabilities in open-source software libraries. In
+\emph{ICSME}, 2015.
+\bibitem{ponta2018} S.~E. Ponta, H.~Plate and A.~Sabetta. Beyond metadata: Code-centric and usage-based analysis of known vulnerabilities
+in open-source software. In \emph{ICSME}, 2018.
+\bibitem{protegi} R.~Pryzant et al. Automatic prompt optimization with ``gradient descent'' and beam search. In \emph{EMNLP}, 2023.
+\bibitem{textgrad} M.~Yuksekgonul et al. TextGrad: Automatic ``differentiation'' via text. arXiv:2406.07496, 2024.
+\bibitem{trivy} Aqua Security. Trivy. \url{https://github.com/aquasecurity/trivy}.
+\bibitem{vexbench} J.~Shi et al. VEX-Bench: Benchmarking LLM agents for assessing exploitability of software supply chain vulnerabilities.
+arXiv:2609.08040, 2026.
+\end{thebibliography}
+
+\end{document}

@@ -1,0 +1,31 @@
+graph LR
+  SRC["Source files<br/>12 languages"]
+  LANGS["Language table<br/>one grammar per language<br/>no per-language rules"]
+
+  subgraph ENGINE["codemap.py: plain code, nothing is run, no AI"]
+    S1["Step 1: read each file alone<br/>functions, classes, calls,<br/>imports, assignments"]
+    FACTS[("Per-file facts<br/>saved by file hash")]
+    S2["Step 2: place each call<br/>across files"]
+    EV["Evidence, strongest first<br/>scope, import, self, typed, flow,<br/>child, folder, named, only"]
+  end
+
+  MAP[("Code map<br/>places + links, each link<br/>with its evidence tag,<br/>+ calls not placed")]
+
+  subgraph USES["What reads the map"]
+    PAGE["Map page<br/>Called by -> function -> Calls"]
+    WALK["graph.py walk<br/>inbound door -> ... -> vulnerable call"]
+    BENCH["Benchmark<br/>scored against compilers"]
+  end
+
+  AGENT["Agent labels doors<br/>only in files the walk touches"]
+
+  SRC --> S1
+  LANGS --> S1
+  S1 -->|"unchanged file is not read again"| FACTS
+  FACTS --> S2
+  EV --> S2
+  S2 --> MAP
+  MAP --> PAGE
+  MAP -.->|"not in the app yet"| WALK
+  AGENT -.-> WALK
+  MAP --> BENCH

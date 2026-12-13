@@ -1,0 +1,18 @@
+{
+  "name": "afvure-desktop",
+  "productName": "AFVURE",
+  "version": "0.0.1",
+  "description": "Desktop window for AFVURE. The core is the Python package in ../src.",
+  "private": true,
+  "license": "Apache-2.0",
+  "main": "main.js",
+  "scripts": {
+    "bundle": "npm audit signatures && python3.12 bundle.py",
+    "bundle:verify": "npm audit signatures && python3.12 bundle.py --verify",
+    "pack": "npm audit signatures && python3.12 pack.py",
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "45.6.1"
+  }
+}

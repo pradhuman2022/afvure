@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.venv/
+node_modules/
+# fetched and verified by desktop/bundle.py, never committed
+desktop/vendor/
+desktop/dist/
+.gstack/
+.DS_Store
+*.db
+.langgraph_api/
+# MLflow for watching lab runs: its own environment and its data, never committed
+.mlflow/

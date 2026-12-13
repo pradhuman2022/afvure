@@ -1,0 +1,27 @@
+graph TD
+  SRC["Repo files<br/>ignored files and unknown file types are skipped"]
+
+  subgraph STEP1["Step 1: map one file at a time"]
+    A1["Pick the grammar<br/>by the file ending"]
+    A2["Tree-sitter turns the file<br/>into a syntax tree"]
+    A3["One query picks what matters:<br/>function, class, call, import, assignment"]
+    A4["Per-file facts<br/>definitions with their lines,<br/>calls exactly as written,<br/>assignments, imports"]
+  end
+
+  CACHE[("Saved under the file's hash<br/>an unchanged file is not read again")]
+
+  subgraph STEP2["Step 2: build the graph across all files"]
+    B1["Make the places<br/>file, class, function<br/>full name: file::Class.method"]
+    B2["Follow imports<br/>one of our files, or a library"]
+    B3["Class facts<br/>parents, children,<br/>who fits an interface"]
+    B4["What each name holds<br/>type notes and x = Class(),<br/>then carried through<br/>arguments and returns"]
+    B5["Place each call<br/>by the strongest evidence<br/>scope, import, self, typed, flow,<br/>child, folder, named, only"]
+    B6["Write the links"]
+  end
+
+  OUT[("Code graph<br/>places<br/>links: defines, calls, uses, extends<br/>each call link has its evidence tag")]
+  REST["Calls with no place of ours<br/>library, built-in, plain value, unknown<br/>kept, never guessed"]
+
+  SRC --> A1 --> A2 --> A3 --> A4 --> CACHE --> B1 --> B2 --> B3 --> B4 --> B5 --> B6 --> OUT
+  B5 -.->|"something new learned:<br/>repeat, up to 8 rounds"| B4
+  B6 --> REST

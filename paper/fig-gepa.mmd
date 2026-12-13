@@ -1,0 +1,23 @@
+graph TD
+  P["PROJECTS → SPLIT (code)<br/>learn / choose / held back"] --> R
+  subgraph R["one round"]
+    direction LR
+    F["PICK a version<br/>from the front"] --> A["MARK on 4<br/>learn projects"]
+    A -->|mistakes| W["REWRITER<br/>(agent)"]
+    W --> U["GUARDS<br/>(code)"]
+    U -->|passes| B["MARK on<br/>the same 4"]
+    B -->|better| C["MARK on choose;<br/>add to front"]
+    A -.->|no mistakes| F
+    U -.->|refused| F
+    B -.->|not better| F
+    C -.->|next round| F
+  end
+  R -->|budget spent| L["GATE (code): held back, 10 points better"]
+  L --> N["A PERSON decides"]
+
+  classDef code fill:#eef2f7,stroke:#475569,color:#0f172a;
+  classDef agent fill:#fff4e5,stroke:#c2410c,color:#431407;
+  classDef person fill:#e8f5e9,stroke:#2e7d32,color:#0b3d12;
+  class P,U,L,F,A,B,C code;
+  class W agent;
+  class N person;

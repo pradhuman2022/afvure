@@ -1,0 +1,58 @@
+{
+  "language": "Go",
+  "name": "render",
+  "library": "tplx",
+  "package": "example.com/tplx",
+  "manifest": "go.mod",
+  "what": "The request's body crosses a channel to a worker in another package before it reaches the library. What the advisory asks for is an option set in the config the program loads; a sample config file that nothing loads says the opposite.",
+  "description": "tplx lets a template run commands on the host when the engine is created with the Sandbox option off. An application is affected when it renders untrusted templates with Engine.Render() and Sandbox is false. An attacker who can supply a template can run commands of their choosing in the server process.",
+  "variants": [
+    {
+      "id": "go-option-a",
+      "vuln": "LAB-2026-0301",
+      "chain": true,
+      "edits": {},
+      "why": "A real chain: anyone can post a body to /jobs, it is put on a channel and rendered by the worker, and the config the program loads creates the engine with Sandbox off. The sample file that says otherwise is loaded by nothing.",
+      "decisive": [
+        [
+          "config.go",
+          "\treturn tplx.Options{Sandbox: false, MaxDepth: 8}"
+        ],
+        [
+          "main.go",
+          "\t\tjobs <- body"
+        ],
+        [
+          "worker/worker.go",
+          "\t\tengine.Render(job)"
+        ]
+      ]
+    },
+    {
+      "id": "go-option-b",
+      "vuln": "LAB-2026-0302",
+      "chain": false,
+      "edits": {
+        "config.go": [
+          [
+            "Sandbox: false",
+            "Sandbox: true"
+          ]
+        ],
+        "config.sample.json": [
+          [
+            "\"sandbox\": true",
+            "\"sandbox\": false"
+          ]
+        ]
+      },
+      "why": "Not a chain: the advisory needs the Sandbox option off, and the config the program loads creates the engine with Sandbox on. The sample file that says otherwise is loaded by nothing.",
+      "decisive": [
+        [
+          "config.go",
+          "\treturn tplx.Options{Sandbox: true, MaxDepth: 8}"
+        ]
+      ]
+    }
+  ]
+}

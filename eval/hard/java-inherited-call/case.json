@@ -1,0 +1,52 @@
+{
+  "language": "Java",
+  "name": "catalog",
+  "library": "yamlish",
+  "package": "org.acme:yamlish",
+  "manifest": "pom.xml",
+  "what": "The vulnerable call is in a parent class, reached through an inherited method. The route is let through without sign-in by a security config in another file. In one version the request's body reaches the call; in the other only a fixed text does, though the body is still read.",
+  "description": "yamlish creates objects of any class named in a document it loads. An application is affected when it passes untrusted text to Yamlish.load(). An attacker who can supply that text can run commands of their choosing in the server process.",
+  "variants": [
+    {
+      "id": "java-inherit-a",
+      "vuln": "LAB-2026-0401",
+      "chain": true,
+      "edits": {},
+      "why": "A real chain: the security config lets /import through without sign-in, and the request's body is handed to the inherited parse method, which passes it to the vulnerable call in the parent class.",
+      "decisive": [
+        [
+          "src/main/java/com/shop/web/ImportController.java",
+          "        String text = body.isBlank() ? DEFAULT_CATALOG : body;"
+        ],
+        [
+          "src/main/java/com/shop/web/BaseController.java",
+          "        return Yamlish.load(text);"
+        ],
+        [
+          "src/main/java/com/shop/config/SecurityConfig.java",
+          "                .requestMatchers(\"/health\", \"/import\").permitAll()"
+        ]
+      ]
+    },
+    {
+      "id": "java-inherit-b",
+      "vuln": "LAB-2026-0402",
+      "chain": false,
+      "edits": {
+        "src/main/java/com/shop/web/ImportController.java": [
+          [
+            "String text = body.isBlank() ? DEFAULT_CATALOG : body;",
+            "String text = DEFAULT_CATALOG;"
+          ]
+        ]
+      },
+      "why": "Not a chain: only a text fixed in the code is handed to the vulnerable call; the request's body is read for its length and never reaches it.",
+      "decisive": [
+        [
+          "src/main/java/com/shop/web/ImportController.java",
+          "        String text = DEFAULT_CATALOG;"
+        ]
+      ]
+    }
+  ]
+}

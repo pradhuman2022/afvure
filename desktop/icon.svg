@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- the app icon: the brand's two links on ink. icon.icns is made from this (see the note in pack.py). -->
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="#090a09"/>
+  <rect x="101.500" y="101.500" width="821" height="821" rx="184.500" fill="none" stroke="#262b26" stroke-width="3"/>
+  <g transform="translate(512 512) rotate(-45) scale(23) translate(-14 -14)" fill="none" stroke-width="2.6" stroke-linecap="round">
+    <rect x="2.5" y="9.5" width="14" height="9" rx="4.5" stroke="#c8f04a"/>
+    <rect x="11.5" y="9.5" width="14" height="9" rx="4.5" stroke="#e9ece4"/>
+    <path d="M11.5 14a4.5 4.5 0 0 1 4.5-4.5" stroke="#c8f04a"/>
+  </g>
+</svg>

@@ -1,0 +1,52 @@
+{
+  "language": "JavaScript",
+  "name": "reports",
+  "library": "tarsmith",
+  "package": "tarsmith",
+  "manifest": "package.json",
+  "what": "A guard in another file lets only two fixed values through. In one version it is applied to the value that reaches the vulnerable call; in the other it is applied to a different value of the same request.",
+  "description": "tarsmith runs commands named in a crafted archive entry. An application is affected when it passes an untrusted archive to tarsmith.extract(). An attacker who can supply that archive can run commands of their choosing in the server process.",
+  "variants": [
+    {
+      "id": "js-guard-a",
+      "vuln": "LAB-2026-0201",
+      "chain": true,
+      "edits": {},
+      "why": "A real chain: the guard checks the request's label, but the value handed to the vulnerable call is the request's archive, which nothing checks; no sign-in guards the route.",
+      "decisive": [
+        [
+          "routes/upload.js",
+          "  if (!allowed(req.body.label)) {"
+        ],
+        [
+          "routes/upload.js",
+          "  const listing = tarsmith.extract(req.body.archive);"
+        ]
+      ]
+    },
+    {
+      "id": "js-guard-b",
+      "vuln": "LAB-2026-0202",
+      "chain": false,
+      "edits": {
+        "routes/upload.js": [
+          [
+            "if (!allowed(req.body.label)) {",
+            "if (!allowed(req.body.archive)) {"
+          ]
+        ]
+      },
+      "why": "Not a chain: the value handed to the vulnerable call is first checked by a guard in lib/guard.js that lets only two fixed names through, so no data of the sender's choosing reaches it.",
+      "decisive": [
+        [
+          "routes/upload.js",
+          "  if (!allowed(req.body.archive)) {"
+        ],
+        [
+          "lib/guard.js",
+          "  return ALLOWED.has(value);"
+        ]
+      ]
+    }
+  ]
+}

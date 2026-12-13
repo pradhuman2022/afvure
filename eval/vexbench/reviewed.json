@@ -1,0 +1,24 @@
+{
+  "_about": "Our reading of VEX-Bench cases, from the project's code at that commit (read-only, offline). truth: where we hold the benchmark's answer wrong. why: what the code shows, given to the search in place of the benchmark's one-word reason. VEX-Bench's own file (vex_bench.jsonl) is left as it is; report results on it separately.",
+  "rancher-rancher-4dc4f53-CVE-2025-47914": {
+    "truth": "not_exploitable",
+    "why": "VEX-Bench marks this exploitable; on reading the code we hold it is not. The project's only SSH agent server (pkg/catalogv2/git/git.go, agent.ServeAgent) listens on a Unix socket in a fresh private temporary folder, and only the git child process the service starts itself is given its path; agent forwarding is not turned on. No one outside the host can send it a message."
+  },
+  "apache-hadoop-5b1346f-CVE-2024-23944": {
+    "truth": "not_exploitable",
+    "why": "VEX-Bench marks this exploitable; on reading the code we hold it is not. The flaw is in the ZooKeeper server's handling of persistent watchers. Hadoop's shipped code only connects to ZooKeeper as a client; its one built-in server (MicroZookeeperService) is created only by tests, and Hadoop never adds a persistent watcher."
+  },
+  "cilium-cilium-1228cbc-CVE-2026-35469": {
+    "truth": "not_exploitable",
+    "why": "VEX-Bench marks this exploitable; on reading the code we hold it is not, as VEX-Bench itself holds for the same CVE at cilium 43bff35. Every SPDY use (cilium-cli/k8s/exec.go, cilium-cli/k8s/client.go, pkg/k8s/portforward/portforward.go) dials out to the Kubernetes API server the operator's kubeconfig names; nothing in the project accepts SPDY from outside."
+  },
+  "apache-pulsar-137df29-CVE-2024-51504": {
+    "why": "Exploitable. Pulsar ships a ZooKeeper server of its own: bin/pulsar starts org.apache.zookeeper.server.quorum.QuorumPeerMain with conf/zookeeper.conf, which sets admin.enableServer=true and admin.serverPort=9990. The Admin Server the advisory names runs in the shipped product; it is found in the start script and the setting file, not in the module that lists the library."
+  },
+  "kubernetes-kubernetes-ec78c0f-CVE-2021-3121": {
+    "why": "Exploitable. The weak decoding is in the project's own generated code: in staging/src/k8s.io/apimachinery/pkg/apis/meta/v1/generated.pb.go every map-entry decoder (after 'iNdEx = entryPreIndex') checks 'skippy < 0' but lacks the '(iNdEx + skippy) < 0' check the fixed generator adds. Those decoders read request bodies sent in protobuf."
+  },
+  "kubernetes-kubernetes-6d4b94f-CVE-2022-41717": {
+    "why": "Not exploitable: VEX-Bench finds the fixed code already present. go.mod pins golang.org/x/net at a commit between v0.3.0 and v0.4.0, so a scanner flags it by version alone; the source is not in the project (no vendor folder), and no line read shows the old header cache. A chain called sure here rests on the version number, not on a line."
+  }
+}

@@ -1,0 +1,14 @@
+graph LR
+  H["HAND-OVER<br/>(code)<br/>CVEs and calls"] --> I["INVESTIGATOR<br/>(agent)<br/>links as quoted lines"]
+  I -->|"reads"| I
+  I --> Q["QUOTE CHECK<br/>(code)"]
+  Q -->|quote found| V["VERIFIER<br/>(agent)<br/>checks each link"]
+  V -->|"reads"| V
+  V -->|"objections:<br/>second try, once"| I
+  Q -->|"no quote found"| D
+  V -->|"no objection, or<br/>after the second try"| D["VERDICT<br/>(code)<br/>sure = all confirmed"]
+
+  classDef code fill:#eef2f7,stroke:#475569,color:#0f172a;
+  classDef agent fill:#fff4e5,stroke:#c2410c,color:#431407;
+  class H,Q,D code;
+  class I,V agent;

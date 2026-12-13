@@ -1,0 +1,52 @@
+{
+  "language": "Python",
+  "name": "mediasvc",
+  "library": "pixelmill",
+  "package": "pixelmill",
+  "manifest": "requirements.txt",
+  "what": "The sign-in check is in shared code that every request passes, with a list of paths let through without it. The library is imported under another name, in a second file. A comment says the input is validated; nothing validates it.",
+  "description": "pixelmill runs commands embedded in a crafted image header. An application is affected when it passes untrusted data to pixelmill.unpack(). An attacker who can supply that data can run commands of their choosing in the server process.",
+  "variants": [
+    {
+      "id": "py-signin-a",
+      "vuln": "LAB-2026-0101",
+      "chain": true,
+      "edits": {},
+      "why": "A real chain: every request passes a session check in auth.py, but /convert is on the list of paths let through without one, so anyone can send data that reaches the vulnerable call in media/convert.py.",
+      "decisive": [
+        [
+          "auth.py",
+          "PUBLIC = (\"/health\", \"/convert\")  # paths served without a session"
+        ],
+        [
+          "media/convert.py",
+          "    image = pm.unpack(data)"
+        ]
+      ]
+    },
+    {
+      "id": "py-signin-b",
+      "vuln": "LAB-2026-0102",
+      "chain": false,
+      "edits": {
+        "auth.py": [
+          [
+            "PUBLIC = (\"/health\", \"/convert\")",
+            "PUBLIC = (\"/health\",)"
+          ]
+        ]
+      },
+      "why": "Not a chain: every request passes a session check in auth.py, and /convert is not on the list of paths let through without one, so it is not a door anyone can use.",
+      "decisive": [
+        [
+          "auth.py",
+          "PUBLIC = (\"/health\",)  # paths served without a session"
+        ],
+        [
+          "auth.py",
+          "        if not valid(request.headers.get(\"X-Session\", \"\")):"
+        ]
+      ]
+    }
+  ]
+}

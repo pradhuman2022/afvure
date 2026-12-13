@@ -1,0 +1,923 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AFVURE</title>
+<style>
+  /* Theme "wire": ink black, hairlines with corner ticks, labels and numbers in mono, lime for what you can act on, red only for the link to cut.
+     Pill shapes are kept for chain links alone, so a chain is recognised anywhere in the app. */
+  :root { color-scheme: dark; --bg: #090a09; --panel: #0c0e0c; --raised: #161916; --line: #262b26; --text: #e9ece4; --muted: #8a9184;
+          --accent: #c8f04a; --accent-ink: #0b0d06; --ok: #7ad67a; --crit: #ff4d3d; --high: #ff9838; --med: #e8c547; --low: #7d8478;
+          --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace; --dots: radial-gradient(circle, #1b1f1b 1px, transparent 1.3px) 0 0 / 22px 22px; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 13.5px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--text);
+         display: grid; grid-template-columns: 228px 1fr; height: 100vh; overflow: hidden; }
+  ::selection { background: var(--accent); color: var(--accent-ink); }
+  button, input, select { font: inherit; color: inherit; }
+  button { cursor: pointer; border: 1px solid var(--line); border-radius: 2px; background: var(--bg); padding: 6px 12px; transition: transform .06s, border-color .12s, background .12s, color .12s; }
+  button { white-space: nowrap; } .tiles > *, .two > * { min-width: 0; }
+  button:hover:not(:disabled) { border-color: var(--accent); } button:disabled { opacity: .45; cursor: default; }
+  button:active:not(:disabled) { transform: scale(.97); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font: 600 12px/1.6 var(--mono); text-transform: uppercase; letter-spacing: .06em; }
+  button.primary:hover:not(:disabled) { background: #dcff6a; }
+  button.ghost { border-color: transparent; background: none; } button.link { border: 0; background: none; padding: 0; color: var(--accent); text-align: left; white-space: normal; overflow-wrap: anywhere; }
+  button.link:hover { text-decoration: underline; text-underline-offset: 3px; } button.link:active { transform: none; opacity: .7; }
+  :focus-visible { outline: 1px solid var(--accent); outline-offset: 2px; }
+  input[type=text], input[type=search] { width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 2px; background: var(--bg); }
+  input[type=text]:focus, input[type=search]:focus { border-color: var(--accent); outline: 0; } input[type=checkbox] { accent-color: var(--accent); }
+  ul { list-style: none; margin: 0; padding: 0; } h1, h2, h3, p { margin: 0; }
+  .muted { color: var(--muted); } .mono { font-family: var(--mono); font-size: 12px; } .grow { flex: 1; min-width: 0; }
+  .row { display: flex; gap: 8px; align-items: center; } .clip { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  @keyframes enter { from { opacity: 0; transform: translateY(6px); } } @keyframes link { from { opacity: 0; transform: translateX(-14px); } }
+  @keyframes breathe { 50% { box-shadow: 0 0 0 5px #ff4d3d22, 0 0 26px #ff4d3d55; } } @keyframes sweep { to { background-position: 200% 0; } }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+
+  /* sidebar: a numbered index, like the contents of a manual */
+  aside { background: var(--panel); border-right: 1px solid var(--line); padding: 14px 10px; display: flex; flex-direction: column; gap: 18px; overflow: auto; }
+  .brand { display: flex; align-items: center; gap: 9px; padding: 4px 8px 2px; font: 600 16px var(--mono); letter-spacing: .02em; }
+  .label { font: 10.5px var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); padding: 0 8px 4px; }
+  aside li button { display: flex; width: 100%; gap: 10px; align-items: center; border: 0; border-radius: 0; background: none; padding: 6px 8px; text-align: left; }
+  aside li button:active:not(:disabled) { transform: translateX(2px); }
+  aside li button:hover:not(:disabled) { background: var(--raised); } aside li button[aria-current=true] { background: var(--raised); font-weight: 600; box-shadow: inset 2px 0 var(--accent); }
+  #nav { counter-reset: page; } #nav button::before, #nav2 button::before { counter-increment: page; content: counter(page, decimal-leading-zero); font: 10.5px var(--mono); color: var(--muted); }
+  #nav2 button::before { content: '07'; } #nav button[aria-current=true]::before, #nav2 button[aria-current=true]::before { color: var(--accent); }
+  aside svg { display: none; } aside .brand svg { display: block; width: 24px; height: 24px; fill: none; stroke-width: 2.6; stroke-linecap: round; flex: none; }
+  .count { margin-left: auto; font: 11px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+  .foot { margin-top: auto; font-size: 11.5px; color: var(--muted); padding: 0 8px; }
+
+  /* main */
+  main { display: flex; flex-direction: column; min-width: 0; height: 100vh; }
+  header { display: flex; gap: 12px; align-items: center; padding: 12px 24px; border-bottom: 1px solid var(--line); background: var(--bg); }
+  header h1 { font: 600 13px var(--mono); text-transform: uppercase; letter-spacing: .08em; } header h1 .no { color: var(--accent); } header h1 .of { color: var(--muted); font-weight: 400; text-transform: none; letter-spacing: 0; }
+  #lede { font-size: 12.5px; margin-top: 2px; }
+  #bar { height: 2px; width: 0; transition: width .3s; background: linear-gradient(90deg, var(--accent) 40%, #fff 50%, var(--accent) 60%) 0 0 / 200% 100%; animation: sweep 1.2s linear infinite; }
+  #notice { margin: 12px 24px 0; padding: 10px 12px; border: 1px solid var(--high); border-radius: 2px; color: var(--high); display: flex; gap: 12px; }
+  .view { flex: 1; overflow: auto; padding: 20px 24px 40px; background: var(--dots); } .view[hidden], [hidden] { display: none !important; }
+  .view:not([hidden]) { animation: enter .18s ease-out; }
+  .card { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 0; }
+  .card::before, .card::after { content: ''; position: absolute; width: 8px; height: 8px; pointer-events: none; }
+  .card::before { top: -1px; left: -1px; border-top: 1px solid var(--muted); border-left: 1px solid var(--muted); }
+  .card::after { bottom: -1px; right: -1px; border-bottom: 1px solid var(--muted); border-right: 1px solid var(--muted); }
+  .card > h2, h2.sec { font: 600 11px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .1em; }
+  .card > h2 { padding: 12px 14px 0; } h2.sec { margin: 22px 0 8px; }
+  .tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; } .tile { padding: 14px; } .tile b { display: block; font: 500 28px/1.3 var(--mono); letter-spacing: -.02em; }
+  .stack { display: flex; height: 4px; overflow: hidden; margin: 8px 0 6px; background: var(--raised); } .stack i { display: block; }
+  .legend { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; } .dot { display: inline-block; width: 6px; height: 6px; margin-right: 6px; background: currentColor; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+  .list li, .list > button { display: flex; gap: 10px; align-items: center; padding: 8px 14px; border-bottom: 1px solid var(--line); }
+  .list li:last-child { border-bottom: 0; } .list > button { width: 100%; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; text-align: left; }
+  .list > button:active:not(:disabled) { transform: none; }
+  .list > button:hover, .list > button[aria-current=true] { background: var(--raised); box-shadow: inset 2px 0 var(--accent); }
+  table { width: 100%; border-collapse: collapse; } th, td { text-align: left; padding: 9px 14px; border-bottom: 1px solid var(--line); }
+  th { font: 10.5px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); } tr:last-child td { border-bottom: 0; }
+  .badge { font: 10.5px var(--mono); text-transform: uppercase; letter-spacing: .05em; padding: 1px 7px; border: 1px solid currentColor; white-space: nowrap; }
+  .s-up, .s-scanned { color: var(--ok); } .s-changed, .s-never { color: var(--med); } .s-missing { color: var(--crit); }
+  .v-CRITICAL { color: var(--crit); } .v-HIGH { color: var(--high); } .v-MEDIUM { color: var(--med); } .v-LOW, .v-UNKNOWN { color: var(--low); }
+  .bars { display: inline-flex; align-items: flex-end; gap: 2px; height: 13px; flex: none; } .bars i { width: 3px; background: var(--line); }
+  .bars i:nth-child(1) { height: 4px; } .bars i:nth-child(2) { height: 7px; } .bars i:nth-child(3) { height: 10px; } .bars i:nth-child(4) { height: 13px; }
+  .v-CRITICAL.bars i, .v-HIGH.bars i:nth-child(-n+3), .v-MEDIUM.bars i:nth-child(-n+2), .v-LOW.bars i:nth-child(1) { background: currentColor; }
+  .out { margin: 6px 0 0 20px; font-size: 12px; } .out > div { padding: 4px 0; border-top: 1px solid var(--line); line-height: 1.45; } .out > summary { cursor: pointer; padding-bottom: 4px; }
+  .path { display: flex; align-items: flex-start; padding: 18px 14px 8px; overflow-x: auto; }
+  .pnode svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; } .pnode b { max-width: 100%; } .muted.ring { color: var(--muted); }
+  .pedge { flex: 1 0 46px; margin-top: 22px; border-top: 2px dashed var(--line); text-align: center; } .pedge.sure { border-top-style: solid; } .pedge span { position: relative; top: -20px; font-size: 11px; color: var(--muted); white-space: nowrap; }
+  .proofs { border-top: 1px solid var(--line); padding: 8px 14px; } .proofs summary { cursor: pointer; font-size: 12px; } .proofs .row { padding: 6px 0; font-size: 12px; }
+  .more { margin-bottom: 10px; } .more summary { cursor: pointer; color: var(--muted); padding: 6px 0; } .more[open] summary { margin-bottom: 8px; }
+  .pnode .file { font-size: 11px; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; }
+  .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-bottom: 14px; background: var(--bg); }
+  .tabs button { background: none; border: 0; border-bottom: 2px solid transparent; border-radius: 0; padding: 8px 14px; color: var(--muted); margin-bottom: -1px; }
+  .tabs button:active:not(:disabled) { transform: none; }
+  .tabs button[aria-selected=true] { color: var(--text, inherit); border-bottom-color: var(--accent); font-weight: 600; } .tabs .count { margin-left: 8px; }
+  #tip { position: fixed; z-index: 20; width: 340px; padding: 12px 14px; font-size: 12px; pointer-events: none; box-shadow: 0 8px 30px #000c; } #tip b, .pinned b { display: block; } #tip .file, .pinned .file { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } #tip .clip, .pinned .clip { display: block; }
+  .why { display: grid; grid-template-columns: 22px 54px 1fr; gap: 3px 10px; padding: 8px 0; font-size: 12.5px; border-top: 1px solid var(--line); } .why:first-of-type { border-top: 0; }
+  .why > .n { grid-row: span 8; color: var(--muted); } .why > .head { grid-column: 2 / 4; } .why > .k { color: var(--muted); } .why code { color: var(--muted); }
+  .tag { font: 10px/1.5 var(--mono); text-transform: uppercase; letter-spacing: .06em; padding: 0 6px; border: 1px solid currentColor; color: var(--muted); flex: none; }
+  .tag.v-CRITICAL { color: var(--crit); } .tag.v-HIGH { color: var(--high); } .tag.v-MEDIUM { color: var(--med); }
+  .tag.x-exploitable { color: var(--crit); } .tag.x-not { color: var(--ok); } .tag.x-unclear { color: var(--med); }
+  .tag.r-correct { color: var(--ok); } .tag.r-incorrect { color: var(--crit); } .tag.r-unsure { color: var(--med); } .tag.weak { color: var(--med); }
+  .way { border: 1px solid var(--line); padding: 8px 10px; margin: 8px 0; display: grid; gap: 6px; } .steps { overflow-wrap: anywhere; line-height: 1.8; }
+  .meter { height: 3px; background: var(--accent); opacity: .8; }
+  .empty { padding: 36px 20px; text-align: center; color: var(--muted); } .empty b { display: block; color: var(--text); font: 600 14px var(--mono); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; }
+
+  /* a chain: links that overlap, left to right. The only round shapes in the app. */
+  .hops { display: flex; align-items: stretch; overflow-x: auto; padding: 16px 16px 18px; cursor: zoom-in; } .hops .arr { display: none; }
+  .node { flex: 0 0 204px; min-height: 74px; margin-left: -16px; border: 2px solid var(--muted); border-radius: 999px; padding: 9px 30px; font-size: 12px; display: grid; gap: 1px; align-content: center; transition: border-color .12s; }
+  .node:first-child { margin-left: 0; border-color: var(--accent); } .hops:hover .node:not(.cut):not(:first-child) { border-color: var(--text); }
+  .node b, .node .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .node .t { color: var(--muted); font-size: 11px; }
+  .node.unsure { border-style: dashed; } .node.cut { border-color: var(--crit); animation: breathe 2.6s ease-in-out infinite; } .cuthere { color: var(--crit); font: 10px var(--mono); text-transform: uppercase; letter-spacing: .08em; }
+
+  /* the chain viewer: one chain, full window, zoom and pan */
+  #cv { position: fixed; inset: 0; z-index: 30; background: var(--bg); display: grid; grid-template-rows: auto 1fr auto; animation: enter .16s ease-out; }
+  #cv-top { display: flex; gap: 10px; align-items: center; padding: 12px 20px; border-bottom: 1px solid var(--line); } #cv-top b { font-size: 15px; }
+  #cv-top .zoom button { width: 32px; padding: 4px 0; font-family: var(--mono); } #cv-top .zoom button.fit { width: auto; padding: 4px 10px; }
+  #cv-stage { position: relative; overflow: hidden; cursor: grab; touch-action: none; background: var(--dots); } #cv-stage.drag { cursor: grabbing; }
+  #cv-world { position: absolute; left: 0; top: 0; transform-origin: 0 0; display: flex; align-items: center; padding: 48px 40px; }
+  .lk { position: relative; flex: none; width: 340px; height: 132px; margin-left: -36px; border: 3px solid var(--muted); border-radius: 999px; background: none; padding: 0 58px;
+        display: grid; gap: 3px; align-content: center; text-align: left; white-space: normal; animation: link .28s both; animation-delay: calc(var(--i) * 70ms); }
+  .lk:active:not(:disabled) { transform: none; } .lk:hover:not(:disabled) { border-color: var(--text); }
+  .lk:first-child { margin-left: 0; border-color: var(--accent); } .lk .n { font: 10.5px var(--mono); color: var(--muted); letter-spacing: .1em; }
+  .lk b { font-size: 15px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  .lk .s { display: none; font: 600 30px/1.15 var(--mono); letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .far .lk .s { display: block; } .far .lk b, .far .lk .t { display: none; } .far .lk .n { font-size: 17px; } .far .lk .cuthere { font-size: 20px; top: -44px; }
+  .lk .t { font: 11px var(--mono); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lk.unsure { border-style: dashed; } .lk[aria-pressed=true] { background: var(--raised); border-color: var(--text); } .lk:first-child[aria-pressed=true] { border-color: var(--accent); }
+  .lk.cut, .lk.cut[aria-pressed=true], .lk.cut:hover:not(:disabled) { border-color: var(--crit); } .lk.cut { animation: link .28s both, breathe 2.6s ease-in-out .8s infinite; animation-delay: calc(var(--i) * 70ms), .8s; }
+  .lk.cut::before, .lk.cut::after { content: ''; position: absolute; left: 50%; width: 18px; height: 11px; background: var(--bg); transform: translateX(-50%) skewX(-28deg); }
+  .lk.cut::before { top: -7px; } .lk.cut::after { bottom: -7px; }  /* the link drawn broken */
+  .lk .cuthere { position: absolute; top: -30px; left: 0; right: 0; text-align: center; font-size: 11px; }
+  #cv-info { border-top: 1px solid var(--line); padding: 14px 20px 18px; max-height: 36vh; overflow: auto; display: grid; gap: 6px; } #cv-info h3 { font-size: 15px; }
+  #cv-info .k { font: 10.5px var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); } #cv-info .fix { color: var(--crit); }
+  #cv-hint { position: absolute; right: 14px; bottom: 10px; font: 10.5px var(--mono); color: var(--muted); pointer-events: none; }
+
+  /* the build as a graph of states: square boxes, left to right (round shapes stay for chain links) */
+  .flowhead { display: flex; gap: 10px; align-items: baseline; padding: 12px 16px 0; } .flowhead h2 { font: 600 11px var(--mono); color: var(--muted); text-transform: uppercase; letter-spacing: .1em; }
+  .flowgrid { display: grid; gap: 14px 12px; padding: 18px 16px; overflow-x: auto; }
+  .cap { align-self: center; position: relative; font: 10px var(--mono); text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+  .to::after { content: '->'; white-space: nowrap; position: absolute; left: 100%; width: 12px; text-align: center; top: 50%; transform: translateY(-50%); font: 10px var(--mono); letter-spacing: 0; color: var(--muted); }
+  /* the branch: a dashed edge straight on when its condition fails, and a lane below when it holds; both meet again before the next state */
+  .skipline { align-self: center; position: relative; height: 0; margin: 0 -12px; border-top: 1px dashed var(--muted); opacity: .55; }
+  .skipline span, .lane { font: 10px var(--mono); text-transform: uppercase; letter-spacing: .08em; color: var(--muted); white-space: nowrap; }
+  .skipline span { position: absolute; top: -8px; left: 50%; transform: translateX(-50%); background: var(--panel); padding: 0 8px; }
+  .skipline::after, .st i.in::after { content: '>'; position: absolute; right: 0; font: 11px/1 var(--mono); color: var(--muted); font-style: normal; } .skipline::after { top: -6px; } .st i.in::after { bottom: -6px; }
+  .lane { align-self: center; justify-self: end; padding-right: 22px; opacity: .55; }
+  .st i { position: absolute; width: 7px; top: calc(-50% - 14px); bottom: 50%; border: 0 dashed var(--muted); border-bottom-width: 1px; opacity: .55; pointer-events: none; }
+  .st i.in { left: -7px; border-left-width: 1px; } .st i.out { right: -7px; border-right-width: 1px; }
+  .skipline.on, .lane.on, .st i.on { opacity: 1; } .skipline.on, .st i.on { border-color: var(--text); border-style: solid; }
+  .st { position: relative; display: grid; gap: 3px; align-content: start; padding: 8px 6px 9px; text-align: left; border: 1px solid var(--line); border-radius: 0; background: var(--bg); min-width: 0; white-space: normal; }
+  .st .no { display: flex; justify-content: space-between; font: 10px var(--mono); color: var(--muted); letter-spacing: .06em; }
+  .st b { font: 600 10.5px var(--mono); text-transform: uppercase; letter-spacing: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .st .s { font: 10px var(--mono); text-transform: uppercase; letter-spacing: .02em; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .st .again { position: absolute; top: -9px; right: 8px; padding: 0 4px; background: var(--panel); font: 13px/1 var(--mono); color: var(--muted); }
+  .st.waiting, .st.skipped { opacity: .5; } .st.skipped { border-style: dashed; }
+  .st.done { border-color: var(--muted); } .st.done .s { color: var(--ok); } .st.failed { border-color: var(--crit); } .st.failed .s { color: var(--crit); }
+  .st.running { border-color: var(--accent); } .st.running .s { color: var(--accent); }
+  .st.running::before { content: ''; position: absolute; left: -1px; right: -1px; bottom: -1px; height: 2px; background: linear-gradient(90deg, var(--accent) 40%, #fff 50%, var(--accent) 60%) 0 0 / 200% 100%; animation: sweep 1.2s linear infinite; }
+  .st[aria-pressed=true] { background: var(--raised); opacity: 1; box-shadow: inset 0 2px var(--accent); }
+  .tree details { border-top: 1px solid var(--line); } .tree summary { display: flex; gap: 8px; align-items: center; padding: 8px 16px; cursor: pointer; list-style: none; min-width: 0; }
+  .tree summary::-webkit-details-marker { display: none; } .tree summary::before { content: '▸'; color: var(--muted); flex: none; } .tree details[open] > summary::before { content: '▾'; }
+  .tree summary:hover { background: var(--raised); } .tree .in { padding-left: 22px; } .tree .in > p, .tree .in > ol { margin: 4px 16px 10px; } .tree ol { padding-left: 20px; } .tree li { margin-top: 6px; }
+  .tree .leaf { display: flex; gap: 8px; padding: 8px 16px 8px 34px; border-top: 1px solid var(--line); } .tree .stinfo { border-top: 0; }
+  .stat { font: 10.5px var(--mono); text-transform: uppercase; color: var(--muted); flex: none; } .stat.done { color: var(--ok); } .stat.running { color: var(--accent); } .stat.failed { color: var(--crit); }
+  .stinfo { border-top: 1px solid var(--line); padding: 12px 16px 6px; animation: enter .16s ease-out; } .stinfo dl { margin: 10px 0 8px; grid-template-columns: 78px 1fr; } .stinfo dt { font: 10.5px var(--mono); text-transform: uppercase; letter-spacing: .08em; padding-top: 2px; }
+  .qa { border-top: 1px solid var(--line); padding: 5px 0; font-size: 12px; } .qa summary { cursor: pointer; display: flex; gap: 8px; align-items: center; } .qa summary .mono { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .qa div { margin: 6px 0 4px; color: var(--muted); font: 11.5px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+
+  /* map: who calls a function -> the function -> what it calls */
+  .flow { display: grid; grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr) 18px minmax(0, 1fr); gap: 10px; align-items: start; }
+  .flow > .to { color: var(--muted); padding-top: 12px; text-align: center; } .flow .list > button { align-items: flex-start; }
+  .flow .mono, #m-hits .mono { overflow-wrap: break-word; white-space: normal; } .flow .here { border-color: var(--accent); padding: 14px; }
+
+  /* findings */
+  #v-findings { display: flex; flex-direction: column; padding: 0; overflow: hidden; background: var(--bg); }
+  .toolbar { display: flex; gap: 8px; align-items: center; padding: 12px 24px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+  .seg { display: inline-flex; border: 1px solid var(--line); overflow: hidden; } .seg button { border: 0; border-radius: 0; background: none; padding: 5px 11px; }
+  .seg button[aria-pressed=true] { background: var(--raised); font-weight: 600; } .chip[aria-pressed=true] { border-color: currentColor; background: var(--raised); font-weight: 600; } .chip { padding: 3px 10px; background: none; font: 11px var(--mono); text-transform: uppercase; letter-spacing: .05em; }
+  .split { flex: 1; display: flex; min-height: 0; } #f-list { flex: 1; overflow: auto; min-width: 0; }
+  #f-list summary { padding: 8px 24px; background: var(--panel); border-bottom: 1px solid var(--line); cursor: pointer; font: 600 11px var(--mono); text-transform: uppercase; letter-spacing: .08em; position: sticky; top: 0; }
+  #f-list .list > button { padding: 8px 24px; }
+  #detail { width: 400px; flex: none; border-left: 1px solid var(--line); background: var(--panel); overflow: auto; padding: 16px 18px; animation: enter .16s ease-out; }
+  #detail h3 { font-size: 15px; margin: 10px 0 12px; } dl { display: grid; grid-template-columns: 92px 1fr; gap: 6px 10px; margin: 0 0 16px; } dt { color: var(--muted); } dd { margin: 0; overflow-wrap: anywhere; }
+  #detail h4 { margin: 14px 0 4px; font: 600 10.5px var(--mono); text-transform: uppercase; letter-spacing: .1em; color: var(--muted); }
+  @media (max-width: 1000px) { .tiles { grid-template-columns: 1fr 1fr; } .two { grid-template-columns: 1fr; } #detail { position: fixed; right: 0; top: 0; bottom: 0; z-index: 2; } }
+</style>
+</head>
+<body>
+<aside>
+  <div class="brand" aria-label="AFVURE">
+    <svg viewBox="0 0 28 28" aria-hidden="true">
+      <g transform="rotate(-45 14 14)">
+        <rect x="2.5" y="9.5" width="14" height="9" rx="4.5" stroke="#c8f04a"/>
+        <rect x="11.5" y="9.5" width="14" height="9" rx="4.5" stroke="#e9ece4"/>
+        <path d="M11.5 14a4.5 4.5 0 0 1 4.5-4.5" stroke="#c8f04a"/>
+      </g>
+    </svg><span>AFVURE</span>
+  </div>
+  <div>
+    <div class="label row">Projects<button id="new-toggle" class="ghost" style="margin-left:auto;padding:0 6px" aria-label="New project" title="New project">+</button></div>
+    <ul id="projects"></ul>
+    <form id="new-project" hidden style="padding:6px 8px 0">
+      <input type="text" name="name" placeholder="Project name" aria-label="New project name" required>
+      <button class="primary" style="margin-top:6px;width:100%">Create</button>
+    </form>
+  </div>
+  <nav><div class="label">Workspace</div><ul id="nav">
+    <li><button data-view="overview"><svg viewBox="0 0 16 16"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>Overview</button></li>
+    <li><button data-view="chains"><svg viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="2"/><circle cx="12.5" cy="8" r="2"/><path d="M5.5 8h5"/></svg>Chains<span class="count" id="n-chains"></span></button></li>
+    <li><button data-view="findings"><svg viewBox="0 0 16 16"><path d="M8 2l6 11H2z"/><path d="M8 7v3M8 11.6v.1"/></svg>Findings<span class="count" id="n-findings"></span></button></li>
+    <li><button data-view="map"><svg viewBox="0 0 16 16"><circle cx="3" cy="8" r="1.8"/><circle cx="13" cy="3.5" r="1.8"/><circle cx="13" cy="12.5" r="1.8"/><path d="M4.7 7.2l6.6-3M4.7 8.8l6.6 3"/></svg>Map</button></li>
+    <li><button data-view="explorer"><svg viewBox="0 0 16 16"><path d="M2 4h4l1.5 2H14v7H2z"/></svg>Explorer</button></li>
+    <li><button data-view="activity"><svg viewBox="0 0 16 16"><path d="M1.5 8h3l2-5 3 10 2-5h3"/></svg>Activity</button></li>
+  </ul></nav>
+  <ul id="nav2" style="margin-top:auto"><li><button data-view="settings"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4"/></svg>Settings</button></li></ul>
+  <div class="foot" style="margin-top:0">Runs on this machine.<br><span id="foot-ai">Your code is never uploaded.</span></div>
+</aside>
+<main>
+  <header>
+    <div class="grow" style="min-width:0"><h1 id="title" class="clip"></h1><p id="lede" class="muted clip"></p></div>
+    <span id="status" class="muted clip"></span>
+    <button id="stop" hidden title="End the agent at work now. What it already answered is kept.">Stop agent</button>
+    <button id="scan" class="primary">Scan project</button>
+  </header>
+  <div id="bar"></div>
+  <div id="notice" role="alert" hidden><ul id="notice-list" class="grow"></ul><button id="notice-close" class="ghost" aria-label="Dismiss">✕</button></div>
+
+  <section id="v-none" class="view"><div class="empty"><b>Create your first project</b>A project groups the repos that make up one system. Use the + next to Projects.</div></section>
+
+  <section id="v-overview" class="view" hidden>
+    <div class="tiles" id="t-kinds"></div>
+    <div class="tiles" style="margin-top:12px">
+      <div class="card tile"><span class="muted">Repos</span><b id="t-repos">0</b></div>
+      <div class="card tile"><span class="muted">Components</span><b id="t-components">0</b></div>
+      <div class="card tile"><span class="muted">Files</span><b id="t-files">0</b></div>
+      <div class="card tile"><span class="muted">Facts</span><b id="t-facts">0</b></div>
+    </div>
+    <div class="card" id="o-block" style="margin-top:12px;padding:16px 18px">
+      <div style="font-size:15px;font-weight:600">Fix first</div>
+      <div id="o-fix"></div>
+      <h2 class="sec" style="margin:18px 0 2px;padding:0">Then, by public score</h2>
+      <p class="muted" style="margin:0 0 10px">Already exploited first, then severity, then how likely. The same for every project; the tag on a CVE says what the attack chains found here.</p>
+      <div class="two" id="o-first" style="margin:0"></div>
+    </div>
+    <div class="card" style="margin-top:12px"><h2>Where the problems are</h2><ul id="o-where" class="list" style="margin-top:8px"></ul></div>
+    <h2 class="sec">Repos</h2>
+    <div class="card"><table><thead><tr><th>Name</th><th>Status</th><th>Findings</th><th>Files</th><th>Components</th><th>Last scan</th><th>Source</th><th></th></tr></thead>
+      <tbody id="repos"></tbody></table></div>
+    <form id="add-repo" class="row" style="margin-top:10px">
+      <button type="button" id="pick" hidden>Choose folder…</button>
+      <input type="text" name="path" placeholder="Folder path, for example ~/work/api" aria-label="Folder path" required>
+      <label class="row muted" style="white-space:nowrap"><input type="checkbox" name="all"> every repo inside</label>
+      <button>Add repo</button>
+    </form>
+  </section>
+
+  <section id="v-findings" class="view" hidden>
+    <div id="f-tabs" class="tabs" role="tablist" aria-label="Kind of finding"></div>
+    <div class="toolbar">
+      <span id="f-sev" class="row" role="group" aria-label="Severity"></span>
+      <input type="search" id="f-search" placeholder="Search findings   /" aria-label="Search findings" style="width:240px;margin-left:auto">
+    </div>
+    <div class="split"><div id="f-list"></div><div id="detail" hidden></div></div>
+  </section>
+
+  <section id="v-chains" class="view" hidden>
+    <div class="row" style="margin-bottom:14px;align-items:flex-start"><p class="muted grow" id="c-ai" style="margin:0"></p><button id="c-run" class="primary">Build chains</button></div>
+    <div id="c-pair"></div>
+    <div id="c-flow"></div>
+    <div id="c-fix"></div>
+    <div id="c-list"></div>
+    <details class="more"><summary id="c-libs-n">Vulnerable libraries looked at</summary><div id="c-libs"></div></details>
+  </section>
+
+  <section id="v-map" class="view" hidden>
+    <div class="row" style="margin-bottom:14px;flex-wrap:wrap">
+      <span id="m-repos" class="row" style="flex-wrap:wrap"></span>
+      <input type="search" id="m-search" placeholder="Search functions and classes" aria-label="Search the code map" style="width:320px;margin-left:auto">
+    </div>
+    <div id="m-body"></div>
+  </section>
+
+  <section id="v-explorer" class="view" hidden>
+    <div id="x-repos" class="row" style="margin-bottom:10px;flex-wrap:wrap"></div>
+    <div id="crumbs" class="mono muted" style="margin-bottom:8px"></div>
+    <ul id="tree" class="card list"></ul>
+  </section>
+
+  <section id="v-activity" class="view" hidden><ul id="events" class="card list"></ul></section>
+
+  <section id="v-settings" class="view" hidden>
+    <div id="ai-card" class="card" style="max-width:640px;margin-bottom:16px"></div>
+    <div id="builder-card" class="card" style="max-width:640px;margin-bottom:16px"></div>
+    <div id="allow-lists" style="display:grid;gap:16px;max-width:640px"></div>
+  </section>
+</main>
+<div id="cv" role="dialog" aria-modal="true" aria-label="Attack chain" hidden>
+  <div id="cv-top"><span id="cv-sev"></span><b id="cv-title" class="grow clip"></b><span id="cv-meta" class="muted"></span>
+    <span class="row zoom" role="group" aria-label="Zoom"><button id="cv-out" aria-label="Zoom out" title="Zoom out  (-)">-</button><button id="cv-fit" class="fit" title="Fit the whole chain  (0)">Fit</button><button id="cv-in" aria-label="Zoom in" title="Zoom in  (+)">+</button></span>
+    <button id="cv-close" aria-label="Close" title="Close  (Esc)">Close</button></div>
+  <div id="cv-stage"><div id="cv-world"></div><span id="cv-hint">scroll to zoom  ·  drag to move  ·  arrow keys step along the chain</span></div>
+  <div id="cv-info"></div>
+</div>
+<script>
+// Names and paths come from scanned repos, so everything is inserted as text, never as HTML.
+const el = (tag, props = {}, ...kids) => {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids.flat().filter(k => k != null && k !== false));
+  return e;
+};
+const $ = id => document.getElementById(id);
+const api = async (path, body) => {
+  const r = await fetch(path, body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {});
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || 'Request failed');
+  return j;
+};
+const when = t => t ? new Date(t).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '';
+const ago = t => { const s = (Date.now() - new Date(t)) / 1000; return s < 3600 ? Math.max(1, s / 60 | 0) + 'm' : s < 86400 ? (s / 3600 | 0) + 'h' : (s / 86400 | 0) + 'd'; };
+const EVENT = { 'project.created': 'Project created', 'project.updated': 'Project updated', 'project.archived': 'Project archived',
+  'project.restored': 'Project restored', 'repo.added': 'Repo added', 'repo.removed': 'Repo removed', 'repo.moved_in': 'Repo moved in',
+  'repo.moved_out': 'Repo moved out', 'repo.scanned': 'Repo scanned', 'findings.changed': 'Findings changed', 'path.found': 'Path looked for', 'chains.built': 'Attack chains built' };
+const SEV = ['CRITICAL', 'HIGH', 'MEDIUM', 'LOW'], KIND = { cve: 'CVE', image: 'IMAGE', misconfig: 'CONFIG', secret: 'SECRET' };
+const KIND_NAME = { cve: 'CVEs', misconfig: 'Misconfigurations', image: 'Images', secret: 'Secrets' };  // each kind has its own page, never mixed
+const TITLE = { overview: 'Overview', chains: 'Chains', findings: 'Findings', map: 'Map', explorer: 'Explorer', activity: 'Activity' }, GLOBAL = { settings: 'Settings' };
+const PAGE = { overview: ['01', 'What is here, and what to fix first.'], chains: ['02', 'From the internet to your data, link by link.'],
+  findings: ['03', 'Everything the scan found, one kind at a time.'], map: ['04', 'Who calls what in your code.'], explorer: ['05', 'Your repos, folder by folder.'],
+  activity: ['06', 'What happened here, newest first.'], settings: ['07', 'How AFVURE works on this machine.'] };
+// what each link in the code map rests on, strongest first; the last four are guesses and are shown in amber
+const HOW = { scope: 'Written in the same file', import: 'Reached through an import', self: 'A method of its own class', typed: 'The code says what the object is',
+  child: 'A class that fits the declared type', flow: 'Followed from a value that was passed in or returned', folder: 'Same folder, no import written',
+  named: 'Guessed from the name of the variable', only: 'The only class with a method of this name' }, WEAK = new Set(['flow', 'folder', 'named', 'only']);
+const cap = s => s[0] + s.slice(1).toLowerCase();
+const bars = sev => el('span', { className: 'bars v-' + sev, title: cap(sev) }, el('i'), el('i'), el('i'), el('i'));
+const fid = f => [f.repo, f.path, f.kind, f.id, f.key].join('#');
+
+let state = { projects: [], jobs: {} }, current = null, view = 'overview', timer = null;
+let hosts = { module_hosts: { builtin: [], added: [] }, image_registries: { builtin: [], added: [] } }, findings = [], reach = { paths: [], total: 0 }, attack = { repos: [], running: false }, attackTimer = null, selected = null, filter = { kind: 'cve', sev: new Set(), q: '' }, tree = null;
+let map = { repo: null, q: '', hits: null, at: null, busy: false };  // hits: what the search found; at: the place being read
+const project = () => state.projects.find(p => p.id === current), of = kind => findings.filter(f => f.kind === kind);
+const openKind = (kind, sev = [], f) => { selected = f ? fid(f) : null; filter = { kind, sev: new Set(sev), q: '' }; go('findings'); };
+const notify = lines => { $('notice-list').replaceChildren(...lines.map(t => el('li', { textContent: t }))); $('notice').hidden = !lines.length; };
+const fail = e => notify([e.message]);
+
+async function refresh() {
+  state = await api('/api/state');
+  if (!project()) { current = state.projects[0]?.id ?? null; tree = null; selected = null; }
+  const job = state.jobs[current];
+  const busy = job?.running;
+  if (busy && !timer) timer = setInterval(() => refresh().catch(fail), 600);
+  if (!busy && timer) { clearInterval(timer); timer = null; await load(); notify(job?.errors ?? []); }
+  render();
+}
+
+async function load() {  // everything that only changes when a scan or an edit finishes
+  if (!current) { findings = []; reach = { paths: [], total: 0 }; attack = { repos: [], running: false }; return; }
+  findings = await api('/api/findings?project=' + encodeURIComponent(current));
+  reach = await api('/api/paths?project=' + encodeURIComponent(current));
+  attack = await api('/api/attack?project=' + encodeURIComponent(current)); attackWatch();
+  const events = await api('/api/events?project=' + encodeURIComponent(current));
+  $('events').replaceChildren(...(events.length ? events.map(e => {
+    const d = e.data, detail = e.type === 'repo.scanned' ? `${d.files} files, ${d.components} components, ${d.facts ?? 0} facts, ${d.changed} changed`
+      : e.type === 'findings.changed' ? `${d.found.length} new, ${d.fixed.length} gone` + (d.database ? `, database of ${when((d.database.updated ?? d.database) + 'Z')}` : '')
+      : e.type === 'chains.built' ? `${d.chains} chains, ${d.steps} steps, agent asked ${d.asked} times` : e.type === 'path.found' ? `${d.package}: ${d.calls} calls, ${d.ways_in} ways in, agent asked ${d.asked} times` : (d.name ?? '');
+    return el('li', {}, el('span', { className: 'grow' }, el('b', { textContent: EVENT[e.type] ?? e.type }), detail && el('span', { className: 'muted', textContent: '   ' + detail })),
+      el('span', { className: 'muted', textContent: when(e.time) }));
+  }) : [el('li', { className: 'muted', textContent: 'Nothing has happened in this project yet.' })]));
+  if (tree) await loadTree();
+}
+
+function go(v) { view = v; render(); if (v === 'explorer' && !tree && project()?.repos.length) { const r = project().repos[0]; tree = { repo: r.id, name: r.name, path: '' }; loadTree().catch(fail); } }
+
+function render() {
+  const p = project(), job = state.jobs[current];
+  $('projects').replaceChildren(...state.projects.map(x => el('li', {}, el('button', { ariaCurrent: String(x.id === current),
+    onclick: async () => { current = x.id; tree = null; selected = null; map = { repo: null, q: '', hits: null, at: null, busy: false }; notify([]); if (view in GLOBAL) view = 'overview'; await load().catch(fail); render(); } },
+    el('span', { className: 'grow clip', textContent: x.name }), x.state === 'archived' && el('span', { className: 'count', textContent: 'archived' })))));
+  const global = view in GLOBAL;  // settings belong to the app, not to a project
+  for (const b of $('nav').querySelectorAll('button')) { b.ariaCurrent = String(!!p && b.dataset.view === view); b.disabled = !p; }
+  $('nav2').querySelector('button').ariaCurrent = String(global);
+  for (const v of ['none', ...Object.keys(TITLE), ...Object.keys(GLOBAL)]) $('v-' + v).hidden = global || p ? v !== view : v !== 'none';
+  $('scan').hidden = !p || global; $('n-chains').textContent = (p && allChains().length) || '';
+  $('n-findings').textContent = (p && findings.length) || ''; footAi();
+  $('f-tabs').replaceChildren(...Object.entries(KIND_NAME).map(([k, name]) => el('button', { role: 'tab', ariaSelected: String(k === filter.kind), onclick: () => openKind(k) }, name, el('span', { className: 'count', textContent: (p && of(k).length) || 0 }))));
+  $('title').replaceChildren(...(global || p ? [el('span', { className: 'no', textContent: PAGE[view][0] }), ' / ' + (global ? GLOBAL[view] : TITLE[view])] : ['chains']));
+  $('lede').textContent = global || p ? PAGE[view][1] : '';
+  if (global) { $('status').textContent = 'Applies to every project'; $('bar').style.width = '0'; return renderSettings(); }
+  if (!p) { $('status').textContent = ''; return; }
+  $('scan').disabled = !!job?.running || !p.repos.length || p.state !== 'active';
+  $('stop').hidden = !state.looking; $('stop').onclick = act(() => api('/api/stop', {}));
+  $('scan').textContent = job?.running ? 'Scanning…' : 'Scan project';
+  const last = p.repos.map(r => r.scanned_at).filter(Boolean).sort().pop();
+  const dl = job?.running && state.download, mb = n => Math.round(n / 1e6);
+  $('status').textContent = attack.running ? 'Building attack chains: ' + (attack.now ?? 'starting').replace(/^FILE (\S+).*/, 'reading $1').replace(/^LIBRARY (.*)/, 'what $1 lets someone do').replace(/^USE of (\S+) (\S+) in (\S+).*/, 'whether $3 uses what $2 is about').replace(/^WAY .*/, 'checking one way in').replace(/^Reading /, 'reading ') + '…' : dl ? `Downloading the ${dl.name}` + (dl.total ? `: ${mb(dl.done)} of ${mb(dl.total)} MB` : '…') : job?.running ? (job.current ? `${job.current} (${job.done + 1} of ${job.total})` : 'Starting…') : last ? 'Last scan ' + when(last) : 'Not scanned yet';
+  $('bar').style.width = dl?.total ? Math.max(6, 100 * dl.done / dl.total) + '%' : job?.running ? Math.max(6, 100 * (job.done + .5) / (job.total || 1)) + '%' : '0';
+  ({ overview: renderOverview, chains: renderChains, findings: renderFindings, map: renderMap, explorer: renderExplorer, activity: () => {} })[view](p);
+}
+
+function renderOverview(p) {
+  const sum = k => p.repos.reduce((n, r) => n + (r.stats?.[k] ?? 0), 0), kinds = Object.keys(KIND_NAME);
+  $('t-repos').textContent = p.repos.length;
+  for (const k of ['components', 'files', 'facts']) $('t-' + k).textContent = sum(k);
+  $('t-kinds').replaceChildren(...kinds.map(k => {
+    const mine = of(k), n = s => mine.filter(f => f.severity === s).length;
+    return el('div', { className: 'card tile' }, el('button', { className: 'link muted', textContent: KIND_NAME[k], onclick: () => openKind(k) }), el('b', { textContent: mine.length }),
+      el('div', { className: 'stack' }, SEV.map(s => el('i', { className: 'v-' + s, style: `flex:${n(s)};background:currentColor` }))),
+      el('div', { className: 'legend' }, SEV.filter(n).map(s => el('button', { className: 'link', onclick: () => openKind(k, [s]) }, el('span', { className: 'v-' + s }, el('span', { className: 'dot' }), `${n(s)} ${cap(s)}`)))));
+  }));
+  const fx = allFixes(), all = allChains(), built = attack.repos.length > 0;
+  $('o-fix').replaceChildren(...(p.repos.some(r => r.scanned_at) ? [el('div', {},
+    el('div', { className: 'row' }, el('h2', { className: 'sec grow', style: 'margin:14px 0 0', textContent: 'In this project' }),
+      built && el('button', { className: 'link', textContent: all.length ? `All ${all.length} chains` : 'Open Chains', onclick: () => go('chains') })),
+    el('p', { className: 'muted', style: 'margin:4px 0 8px', textContent: 'Ranked by what someone could reach from the internet through your own code, worst first. Not by the CVE\'s score.' }),
+    fx.length ? fx.slice(0, 3).map(({ r, step, n, best }) => el('div', { style: 'padding:10px 0;border-top:1px solid var(--line)' },
+        el('div', { className: 'row' }, sevTag(best), el('b', { className: 'grow', textContent: fixText(step) }), !best.sure && tag('NOT SURE', 'At least one step of its chain rests on the agent alone', 'x-unclear'),
+          el('span', { className: 'muted', textContent: `breaks ${n} chain${n > 1 ? 's' : ''}` })),
+        el('button', { className: 'link mono', style: 'display:block;text-align:left;white-space:normal;margin-top:6px', textContent: strip(r, best), title: 'Open the full chain', onclick: () => openChain(r, best) })))
+      : built ? el('p', { style: 'margin:0', textContent: `No chain found. ${attack.repos.reduce((n, r) => n + (r.weighed ?? 0), 0)} known vulnerabilities are in libraries the code calls; none can be used from the internet the way the code calls them.` })
+      : el('div', { className: 'row' }, el('span', { className: 'grow', textContent: 'Not built yet. Attack chains show which few fixes cut what someone could do from the internet.' }),
+          el('button', { textContent: 'Go to Chains', onclick: () => go('chains') })))] : []));
+  const some = kinds.filter(k => of(k).length);
+  $('o-first').replaceChildren(...(some.length ? some.map(k => el('div', { style: 'min-width:0' }, el('b', { textContent: KIND_NAME[k] }),
+      el('div', { className: 'list', style: 'margin-top:4px' }, of(k).slice(0, 4).map(f => row(f, () => openKind(k, [], f), false)))))
+    : [el('div', { className: 'card', style: 'grid-column:1/-1' }, el('div', { className: 'empty' }, el('b', { textContent: p.repos.some(r => r.scanned_at) ? 'Nothing found' : 'No scan yet' }),
+        p.repos.length ? 'Press Scan project to check for CVEs, misconfigurations and secrets.' : 'Add a repo below, then scan.'))]));
+  const where = {};
+  for (const f of findings) { const k = f.repo_name + '/' + f.path.split('/').slice(0, -1).slice(0, 5).join('/'); where[k] = (where[k] ?? 0) + 1; }
+  const top = Object.entries(where).sort((a, b) => b[1] - a[1]).slice(0, 6), max = top[0]?.[1] ?? 1;
+  $('o-where').replaceChildren(...(top.length ? top.map(([k, c]) => el('li', {}, el('span', { className: 'grow' }, el('div', { className: 'mono clip', textContent: k, title: k }),
+    el('div', { className: 'meter', style: `width:${100 * c / max}%` })), el('b', { textContent: c }))) : [el('li', { className: 'muted', textContent: 'Folders with the most findings appear here.' })]));
+  $('repos').replaceChildren(...(p.repos.length ? p.repos.map(r => el('tr', {},
+    el('td', {}, el('button', { className: 'link', textContent: r.name, onclick: () => { tree = { repo: r.id, name: r.name, path: '' }; go('explorer'); loadTree().catch(fail); } })),
+    el('td', {}, el('span', { className: 'badge s-' + r.status.split(' ')[0], textContent: r.status })),
+    el('td', { textContent: kinds.map(k => [of(k).filter(f => f.repo === r.id).length, KIND_NAME[k]]).filter(x => x[0]).map(x => x.join(' ')).join(' · ') }), el('td', { textContent: r.stats?.files ?? '' }), el('td', { textContent: r.stats?.components ?? '' }),
+    el('td', { className: 'muted', textContent: when(r.scanned_at) }), el('td', { className: 'muted', textContent: r.remote ?? 'local only' }),
+    el('td', {}, el('button', { className: 'link', textContent: 'Remove', title: 'Forget this repo and what was found in it. The folder on disk is not touched.',
+      onclick: ev => { const b = ev.currentTarget; if (b.dataset.sure) return act(async () => { await api('/api/repo/remove', { project: current, repo: r.id }); if (tree?.repo === r.id) tree = null; })(ev);
+        b.dataset.sure = 1; b.textContent = 'Really remove?'; setTimeout(() => { delete b.dataset.sure; b.textContent = 'Remove'; }, 4000); } }))))
+    : [el('tr', {}, el('td', { colSpan: 8 }, el('div', { className: 'empty' }, el('b', { textContent: 'Add your first repo' }), 'Choose a folder below. Nothing in it is changed or run.')))]));
+}
+
+// ---- attack chains: what someone could do step after step from the internet, and the fix that cuts each chain
+const attackWatch = () => { clearTimeout(attackTimer); if (attack.running) attackTimer = setTimeout(async () => {
+  try { attack = await api('/api/attack?project=' + encodeURIComponent(current)); if (!attack.running) { await refresh(); await load(); notify(attack.error ? [attack.error] : []); } render(); attackWatch(); } catch (e) { fail(e); } }, 1500); };
+const GAIN = { internet: () => 'Anyone on the internet', request: p => `Can send requests to ${p}`, login: p => `Signed in to ${p}`, code: p => `Runs code in ${p}`,
+  read: p => `Reads the files of ${p}`, credential: n => `Holds ${n}`, data: d => { const [p, ...w] = d.split(' '); return `Reaches ${w.join(' ')} (${p})`; } };
+const gain = g => { const i = g.indexOf(':'); return (GAIN[i < 0 ? g : g.slice(0, i)] ?? (() => g))(g.slice(i + 1)); };
+const END = ['data', 'login', 'credential', 'code', 'read'], ckey = c => [END.indexOf(c.end.split(':')[0]), c.sure ? 0 : 1, c.steps.length];
+const worse = (a, b) => { for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
+const allChains = () => attack.repos.flatMap(r => r.chains.map(c => ({ r, c }))).sort((a, b) => worse(ckey(a.c), ckey(b.c)));
+const allFixes = () => attack.repos.flatMap(r => r.fix.map(x => ({ r, step: r.steps[x.step], n: x.chains.length, best: r.chains[x.chains[0]] }))).sort((a, b) => worse(ckey(a.best), ckey(b.best)));
+const CSEV = { data: 'CRITICAL', login: 'CRITICAL', credential: 'HIGH', code: 'HIGH', read: 'MEDIUM' }, csev = c => CSEV[c.end.split(':')[0]] ?? 'LOW';
+const sevTag = c => tag(csev(c), 'How bad it is in this project: by what the chain reaches, not by the CVE\'s score', 'v-' + csev(c));
+const hop = g => { const i = g.indexOf(':'), k = i < 0 ? g : g.slice(0, i), v = g.slice(i + 1), last = v.split('/').pop();
+  return k === 'internet' ? 'Internet' : k === 'data' ? v.split(' ').slice(1).join(' ') : k === 'credential' ? v : last; };
+const strip = (r, c) => ['Internet', ...c.steps.flatMap(i => r.steps[i].gives.map(hop))].filter((x, i, a) => x !== a[i - 1]).join(' -> ');
+const VERDICT = { chain: ['ON A CHAIN', 'x-exploitable'], unreached: ['NOT REACHED', ''], ruled: ['RULED OUT', ''], uncalled: ['NOT CALLED', ''],
+  unknown: ['COULD NOT TELL', 'x-unclear'], apart: ['NOT A CHAIN STEP', ''] };
+let vmemo = [];  // what the last chain build learned about each CVE finding, by repo, file, id and package
+const verdictOf = f => { if (vmemo[0] !== attack) vmemo = [attack, new Map(attack.repos.filter(r => !r.stale).flatMap(r => (r.verdicts ?? []).map(v => [[r.repo, v.path, v.id, v.package].join('|'), v])))];
+  return vmemo[1].get([f.repo, f.path, f.id, f.package].join('|')); };
+const vtag = f => { const v = f.kind === 'cve' && verdictOf(f); return v && tag(VERDICT[v.state][0], v.why || 'A step of an attack chain in this project', VERDICT[v.state][1]); };
+// several vulnerabilities of one package on one step: the lowest version of each major line that has every fix. A version has a fix when it is at or
+// past the fixed version of its own line (15.5.x), or its line is newer than every line the fix lists.
+const vnum = v => v.trim().split('.').map(Number), vcmp = (a, b) => { for (let i = 0; i < 3; i++) if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) - (b[i] ?? 0); return 0; };
+const hasFix = (v, list) => list.some(x => x[0] === v[0] && (x[1] ?? 0) === (v[1] ?? 0) && vcmp(v, x) >= 0) || list.every(x => vcmp([v[0], v[1] ?? 0], [x[0], x[1] ?? 0]) > 0);
+const oneUpgrade = lists => { const best = {}; for (const v of lists.flat()) if (lists.every(l => hasFix(v, l)) && (!best[v[0]] || vcmp(v, best[v[0]]) < 0)) best[v[0]] = v; return Object.values(best).sort(vcmp).map(v => v.join('.')); };
+const fixText = s => { const all = [s, ...(s.also ?? [])], f = all.map(x => x.finding), lists = f.map(x => (x?.fixed ?? '').split(','));
+  if (all.length > 1 && f.every(x => x && x.package === f[0].package) && lists.every(l => l.every(v => /^\s*\d+(\.\d+)*\s*$/.test(v)))) {
+    const to = oneUpgrade(lists.map(l => l.map(vnum))); if (to.length) return `Upgrade ${f[0].package} to ${to.join(', ')} or later (${all.length} vulnerabilities on this step)`; }
+  return all.map(fixOne).filter((x, i, a) => a.indexOf(x) === i).join(' and '); };
+const fixOne = s => s.finding ? `Upgrade ${s.finding.package}` + (s.finding.fixed ? ` to ${s.finding.fixed} or later` : '') : s.kind === 'secret' ? `Remove ${s.title} from ${s.proof[0]}` : s.title;
+const openStep = (r, s) => { const f = s.finding, real = f && findings.find(x => x.repo === r.repo && x.path === f.path && x.id === f.id && x.package === f.package); openKind('cve', [], real ?? { ...f, repo: r.repo, repo_name: r.repo_name }); };
+const fixCard = ({ r, step, n, best }, i) => el('div', { className: 'card', style: 'margin-bottom:10px;padding:14px 16px' },
+  el('div', { className: 'row' }, tag(i ? `FIX ${i + 1}` : 'FIX FIRST', 'Cuts the chain at its first weak link', i ? 'x-unclear' : 'x-exploitable'), sevTag(best), el('b', { className: 'grow', textContent: fixText(step) }), !best.sure && tag('NOT SURE', 'At least one step of its chain is not fully checked', 'x-unclear'),
+    el('span', { className: 'muted', textContent: `breaks ${n} chain${n > 1 ? 's' : ''}` }), step.finding && el('button', { className: 'link', textContent: 'Open finding', onclick: () => openStep(r, step) })),
+  el('p', { className: 'muted', style: 'margin:6px 0 4px', textContent: `${step.title}. Worst chain it starts: ${gain(best.end).toLowerCase()}.` }),
+  el('div', { className: 'mono muted', textContent: step.proof.map(x => `${r.repo_name}/${x}`).join('   ') }));
+const chainCard = ({ r, c }) => el('div', { className: 'card', style: 'margin-bottom:12px' },
+  el('div', { className: 'row', style: 'padding:12px 14px 0' }, sevTag(c), el('b', { className: 'grow', textContent: gain(c.end) }),
+    tag(c.sure ? 'EVERY STEP CHECKED' : 'NOT SURE', c.sure ? 'Each step rests on a file and line that code checked' : 'At least one step rests on the agent alone (dashed)', c.sure ? '' : 'x-unclear'),
+    el('span', { className: 'muted', textContent: `${c.steps.length} steps · ${r.repo_name}` }), el('button', { textContent: 'Open chain', onclick: () => openChain(r, c) })),
+  el('div', { className: 'hops', title: 'Open the full chain', onclick: () => openChain(r, c) }, el('div', { className: 'node' }, el('b', { textContent: 'Internet' }), el('span', { className: 't', textContent: 'where it starts' })),
+    c.steps.flatMap(i => { const s = r.steps[i]; return [el('span', { className: 'arr', textContent: '->' }),
+      el('div', { className: 'node' + (i === c.cut ? ' cut' : '') + (s.sure ? '' : ' unsure'), title: [s.title, s.why, s.assumed].filter(Boolean).join('\n') },
+        el('b', { textContent: s.gives.map(gain).join(', ') }), el('span', { className: 't', textContent: s.technique || 'can reach it' }),
+        el('span', { className: 'mono t clip', textContent: s.proof[0], title: s.proof.join(' ') }), i === c.cut && el('span', { className: 'cuthere', textContent: 'cut here' }))]; })),
+  el('details', { className: 'proofs' }, el('summary', { textContent: 'Each step' }), c.steps.map(i => { const s = r.steps[i];
+    return el('div', { className: 'row', style: 'align-items:baseline;padding:5px 0' }, el('span', { className: 'tag', textContent: s.tactic || 'Reach' }),
+      el('span', { className: 'grow' }, `${s.title}. `, el('span', { className: 'muted', textContent: [s.why, s.assumed].filter(Boolean).join(' ') })),
+      el('span', { className: 'mono muted', textContent: s.proof.join('  ') })); })));
+
+// ---- the chain viewer: one chain over the whole window, as links; zoom with the wheel or + and -, drag to move, arrows to step along it
+const WORD = { request: 'CAN REACH', login: 'SIGNED IN', code: 'RUNS CODE', read: 'READS FILES', credential: 'HOLDS', data: 'READS DATA' };
+const cv = { r: null, c: null, at: 0, k: 1, x: 0, y: 0, moved: false, from: null };
+const cvPlace = glide => { const w = $('cv-world'); w.style.transition = glide ? 'transform .22s ease-out' : 'none'; w.style.transform = `translate(${cv.x}px,${cv.y}px) scale(${cv.k})`; w.classList.toggle('far', cv.k < .62); };
+const cvZoom = (by, cx, cy, glide) => { const st = $('cv-stage'), k = Math.min(2.5, Math.max(.15, cv.k * by)); cx ??= st.clientWidth / 2; cy ??= st.clientHeight / 2;
+  cv.x = cx - (cx - cv.x) * k / cv.k; cv.y = cy - (cy - cv.y) * k / cv.k; cv.k = k; cvPlace(glide); };
+const cvFit = () => { const st = $('cv-stage'), w = $('cv-world'); cv.k = Math.min(1.15, (st.clientWidth - 40) / w.offsetWidth, (st.clientHeight - 20) / w.offsetHeight);
+  cv.x = (st.clientWidth - w.offsetWidth * cv.k) / 2; cv.y = (st.clientHeight - w.offsetHeight * cv.k) / 2; cvPlace(true); };
+function cvPick(i, show) {  // i: 0 is the internet, then the chain's steps in order
+  const { r, c } = cv, links = [...$('cv-world').children]; cv.at = i = Math.max(0, Math.min(links.length - 1, i));
+  links.forEach((b, j) => { b.ariaPressed = String(i === j); });
+  if (show) { const st = $('cv-stage'), b = links[i]; cv.x = st.clientWidth / 2 - (b.offsetLeft + b.offsetWidth / 2) * cv.k; cv.y = st.clientHeight / 2 - (b.offsetTop + b.offsetHeight / 2) * cv.k; cvPlace(true); }
+  const id = c.steps[i - 1], s = r.steps[id], no = String(i).padStart(2, '0') + ' of ' + String(c.steps.length).padStart(2, '0');
+  $('cv-info').replaceChildren(...(!s ? [el('span', { className: 'k', textContent: 'Start' }), el('h3', { textContent: 'Anyone on the internet' }),
+      el('p', { className: 'muted', textContent: 'Every chain starts here: no login, no access, nothing held yet. Each link after this one adds something to what they hold.' })]
+    : [el('span', { className: 'k', textContent: `Step ${no}  ·  ${s.tactic || 'Reach'}${s.technique ? '  ·  ' + s.technique : ''}` }),
+       el('h3', { textContent: s.gives.map(gain).join(', ') }), el('p', { textContent: s.title + '.' }),
+       (s.why || s.assumed) && el('p', { className: 'muted', textContent: [s.why, s.assumed].filter(Boolean).join(' ') }),
+       !s.sure && el('p', { className: 'v-MEDIUM', textContent: 'Not sure: this link rests on the agent alone, or on something outside the code.' }),
+       el('p', { className: 'mono muted', textContent: s.proof.map(x => `${r.repo_name}/${x}`).join('   ') }),
+       id === c.cut && el('div', { className: 'row', style: 'margin-top:6px' }, el('span', { className: 'k fix', textContent: 'Cut the chain here' }), el('b', { textContent: fixText(s) }),
+         s.finding && findings.some(f => f.repo === r.repo) && el('button', { textContent: 'Open finding', onclick: () => { closeChain(); openStep(r, s); } }))]).filter(Boolean));
+}
+function openChain(r, c) {
+  Object.assign(cv, { r, c, from: document.activeElement });
+  $('cv-sev').replaceChildren(sevTag(c)); $('cv-title').textContent = gain(c.end);
+  $('cv-meta').textContent = `${c.steps.length} steps  ·  ${r.repo_name}` + (c.sure ? '' : '  ·  not sure');
+  const link = (i, cls, n, short, name, t, file, cut) => el('button', { className: 'lk' + cls, style: `--i:${i}`, ariaPressed: 'false', ariaLabel: name, onclick: () => { if (!cv.moved) cvPick(i); } },
+    cut && el('span', { className: 'cuthere', textContent: 'cut here' }), el('span', { className: 'n', textContent: n }), el('span', { className: 's', textContent: short }), el('b', { textContent: name }),
+    el('span', { className: 't', textContent: t }), file && el('span', { className: 't', textContent: file }));
+  $('cv-world').replaceChildren(link(0, '', 'START', 'Internet', 'Internet', 'anyone, nothing held yet'),
+    ...c.steps.map((id, j) => { const s = r.steps[id], g = s.gives[0]; return link(j + 1, (id === c.cut ? ' cut' : '') + (s.sure ? '' : ' unsure'),
+      String(j + 1).padStart(2, '0') + '  ' + WORD[g.split(':')[0]], hop(g), s.gives.map(gain).join(', '), s.technique || 'can reach it', s.proof[0], id === c.cut); }));
+  for (const x of document.querySelectorAll('aside, main')) x.inert = true;  // keys and focus stay in the viewer
+  $('cv').hidden = false; cvFit(); cvPick(c.steps.indexOf(c.cut) + 1); $('cv-close').focus();
+}
+function closeChain() { $('cv').hidden = true; for (const x of document.querySelectorAll('aside, main')) x.inert = false; cv.from?.focus?.(); }
+$('cv-close').onclick = closeChain; $('cv-fit').onclick = cvFit; $('cv-in').onclick = () => cvZoom(1.3, undefined, undefined, true); $('cv-out').onclick = () => cvZoom(1 / 1.3, undefined, undefined, true);
+$('cv-stage').addEventListener('wheel', ev => { ev.preventDefault(); const b = $('cv-stage').getBoundingClientRect(); cvZoom(Math.exp(-ev.deltaY * .0016), ev.clientX - b.left, ev.clientY - b.top); }, { passive: false });
+$('cv-stage').onpointerdown = ev => { if (ev.button) return; const from = [ev.clientX, ev.clientY, cv.x, cv.y], st = $('cv-stage'); cv.moved = false;
+  st.onpointermove = e => { const dx = e.clientX - from[0], dy = e.clientY - from[1]; if (!cv.moved && Math.hypot(dx, dy) < 4) return; cv.moved = true; st.classList.add('drag'); cv.x = from[2] + dx; cv.y = from[3] + dy; cvPlace(); };
+  window.addEventListener('pointerup', () => { st.onpointermove = null; st.classList.remove('drag'); setTimeout(() => { cv.moved = false; }); }, { once: true }); };
+
+// ---- the build as a graph of states (chain.STATES): which one is running, and what each was handed, asked, checked and came to
+let flowSel = null, flowQs = { of: '', want: '', list: [] };
+const took = n => n >= 60 ? `${Math.floor(n / 60)}m ${Math.round(n % 60)}s` : `${n}s`;
+const ran = s => s.status === 'running' && s.started ? Math.max(0, Math.round((Date.now() - Date.parse(s.started)) / 1000)) : s.seconds;
+const STATUS = s => ({ unrecorded: 'no record', waiting: 'waiting', skipped: 'skipped', failed: 'stopped', running: took(ran(s)), done: s.asked + s.reused ? `done ${s.asked + s.reused}q` : 'done' })[s.status];
+async function flowAsk(repo, s) {  // the questions of the chosen state, fetched again only when their number changes
+  const of = `${repo}:${s.name}`, want = `${of}:${s.asked + s.reused}`;
+  if (flowQs.want === want) return; flowQs.want = want;
+  const list = s.asked + s.reused ? await api(`/api/attack/questions?project=${encodeURIComponent(current)}&repo=${encodeURIComponent(repo)}&state=${s.name}`).catch(() => []) : [];
+  if (flowQs.want === want) { flowQs = { of, want, list }; render(); }
+}
+function flowCard(repo, name, states, live, traced) {
+  const picked = flowSel?.repo === repo && states.find(s => s.name === flowSel.name), s = picked || (live && states.find(x => x.status === 'running' || x.status === 'failed')) || null;
+  // ponytail: one run of conditional states in a lane below the main line; a real layout when states fork more than once or run side by side
+  const when = states.map((x, i) => x.when ? i : -1).filter(i => i >= 0), a = when[0] ?? -1, b = when.at(-1) ?? -1, low = i => a >= 0 && i >= a && i <= b;
+  const lane = states.some((x, i) => low(i) && ['running', 'done', 'failed'].includes(x.status)), straight = a >= 0 && states.slice(a, b + 1).every(x => x.status === 'skipped'), sum = k => states.reduce((n, x) => n + (x[k] ?? 0), 0), no = i => String(i + 1).padStart(2, '0');
+  if (s && repo && !s.qs) flowAsk(repo, s);
+  const qs = s?.qs ?? (s && flowQs.of === `${repo}:${s.name}` ? flowQs.list : []);  // the pair's steps carry their questions
+  requestAnimationFrame(() => document.querySelectorAll('.flowgrid').forEach(g => {  // ten states do not fit a narrow window: keep the one being looked at in view
+    const c = g.querySelector('.st.running') ?? g.querySelector('.st[aria-pressed="true"]'); if (c) g.scrollLeft = Math.max(0, c.offsetLeft - (g.clientWidth - c.offsetWidth) / 2); }));
+  return el('div', { className: 'card', style: 'margin-bottom:14px' },
+    el('div', { className: 'flowhead' }, el('h2', { textContent: 'How it is built' }), name && el('span', { className: 'mono muted', textContent: name }), el('span', { className: 'grow' }),
+      el('span', { className: 'muted', style: 'font-size:12px', textContent: !traced ? (attack.repos.length ? 'Build again to record what each state did. Saved answers are reused.' : 'Each build goes through these states, left to right.')
+        : `${sum('asked')} asked · ${sum('reused')} reused · $${sum('cost').toFixed(2)} · ${took(Math.round(states.reduce((n, x) => n + ran(x), 0)))}` })),
+    el('div', { className: 'flowgrid', style: `grid-template-columns:auto repeat(${states.length},minmax(72px,1fr)) auto` },
+      el('span', { className: 'cap to', style: 'grid-row:1;grid-column:1', textContent: 'start' }),
+      a > 0 && el('div', { className: 'skipline' + (straight ? ' on' : ''), style: `grid-row:1;grid-column:${a + 2}/${b + 3}` }, el('span', { textContent: 'if not' })),
+      a > 0 && el('span', { className: 'lane' + (lane ? ' on' : ''), style: `grid-row:2;grid-column:${a}/${a + 2}`, textContent: 'if ' + states[a].when }),
+      states.map((x, i) => el('button', { className: `st ${x.status}` + (i !== a - 1 && i !== b ? ' to' : ''), style: `grid-row:${low(i) ? 2 : 1};grid-column:${i + 2}`, ariaPressed: String(x === s), title: x.for,
+          onclick: () => { flowSel = picked === x ? { repo, name: '' } : { repo, name: x.name }; render(); } },
+        i === a && a > 0 && el('i', { className: 'in' + (lane ? ' on' : '') }), i === b && a > 0 && el('i', { className: 'out' + (lane ? ' on' : '') }),
+        x.again && el('span', { className: 'again', textContent: '\u21bb', title: 'Repeats ' + x.again }),
+        el('span', { className: 'no' }, el('span', { textContent: no(i) }), el('span', { textContent: x.who })), el('b', { textContent: x.name }), el('span', { className: 's', textContent: STATUS(x) }))),
+      el('span', { className: 'cap', style: `grid-row:1;grid-column:${states.length + 2}`, textContent: 'end' })),
+    s && stepInfo(s, no(states.indexOf(s)), qs, traced));
+}
+function stepInfo(s, n, qs, traced) {  // what one step was handed, asked and came to, and the questions asked in it
+  return el('div', { className: 'stinfo' },
+      el('div', { className: 'row' }, el('b', { className: 'mono', textContent: `${n} / ${s.name.toUpperCase()}` }), tag(s.who === 'agent' ? 'AGENT' : 'CODE', s.who === 'agent' ? 'An agent answers the questions; code checks each answer' : 'Plain code; an agent is asked only where a question is listed'),
+        el('span', { className: 'grow', textContent: s.for + '.' }), s.status === 'running' && s.now && el('span', { className: 'mono muted clip', style: 'max-width:46%', textContent: 'now: ' + s.now, title: s.now })),
+      el('dl', {}, el('dt', { textContent: 'Handed' }), el('dd', { textContent: s.handed.join(', ') }),
+        el('dt', { textContent: 'Asks' }), el('dd', {}, s.asks.length ? s.asks.flatMap(a => [tag(a, 'The name of the question; its prompt and answer form are fixed in code'), ' ']) : 'Nothing: no agent in this state.', s.asks.length > 0 && el('span', { className: 'muted', textContent: s.tools?.length ? ` with tools that only read the project: ${s.tools.join(', ')}. It cannot run, change or delete anything.` : ' no tools: the agent sees only the text it is handed' })),
+        s.check && el('dt', { textContent: 'Check' }), s.check && el('dd', { textContent: s.check }),
+        s.again && el('dt', { textContent: 'Repeats' }), s.again && el('dd', { textContent: s.again + '.' }),
+        el('dt', { textContent: 'Result' }), el('dd', { textContent: s.out || (s.status === 'skipped' ? s.skip || 'Skipped: nothing can start a chain, so there was nothing to do.' : s.status === 'unrecorded' ? 'Not recorded: this was built before builds kept a trace.' : s.status === 'waiting' ? 'Not run yet.' : s.status === 'running' ? 'Running…' : s.status === 'failed' ? 'The build stopped in this state.' : 'Done.') }),
+        traced && el('dt', { textContent: 'Cost' }), traced && el('dd', { className: 'muted', textContent: `${s.asked} asked new · ${s.reused} answered from memory · $${(s.cost ?? 0).toFixed(2)} · ${took(ran(s))}` })),
+      qs.slice(0, 200).map(q => el('details', { className: 'qa' }, el('summary', {}, tag(q.reused ? 'MEMORY' : 'NEW', q.reused ? 'Answered before: taken from memory, nothing was sent' : 'Asked in this build', q.reused ? '' : 'x-unclear'), tag(q.ask), el('span', { className: 'mono grow', textContent: q.q })),
+        q.tools?.length > 0 && el('div', { className: 'mono muted', textContent: 'Looked: ' + q.tools.join(' · ') }), el('div', { textContent: q.a }))),
+      qs.length > 200 && el('p', { className: 'muted', style: 'font-size:12px', textContent: `and ${qs.length - 200} more` }));
+}
+function flowCards() {
+  const flow = (attack.flow ?? []).map(x => ({ ...x, status: attack.repos.length ? 'unrecorded' : 'waiting', asked: 0, reused: 0, cost: 0, seconds: 0, out: '' })), live = attack.live;
+  const decl = Object.fromEntries((attack.flow ?? []).map(x => [x.name, x]));  // a trace saved before a state declared something new still shows it
+  const cards = attack.repos.map(r => live?.repo === r.repo ? flowCard(r.repo, r.repo_name, live.states, true, true) : flowCard(r.repo, attack.repos.length > 1 ? r.repo_name : '', r.trace?.map(x => ({ ...decl[x.name], ...x })) ?? flow, false, !!r.trace));
+  if (live && !attack.repos.some(r => r.repo === live.repo)) cards.push(flowCard(live.repo, live.repo_name, live.states, true, true));
+  return cards.length ? cards : flow.length ? [flowCard('', '', flow, false, false)] : [];
+}
+
+const tag = (text, title, cls = '') => el('span', { className: 'tag ' + cls, textContent: text, title });
+const footAi = () => { $('foot-ai').textContent = hosts.ai?.on ? 'AI agent on: the files it reads are sent to Anthropic when you build chains or ask for a path.' : 'Your code is never uploaded.'; };
+
+// ---- chains: every vulnerable library that was looked at, by how exposed it is
+const EXPOSED = [['FIX FIRST', 'x-exploitable', 'Anyone can send data that reaches a call into this library'], ['HAS A WAY IN', 'x-unclear', 'An inbound door leads to a call into this library: it needs a login, or it is not clear that the data reaches the call'],
+  ['NOT REACHED', '', 'The code calls this library, but nothing that comes in was found to reach the call'], ['NOT CALLED', '', 'No call into this library is written in the code under its folder']];
+const PAIR_VERDICT = { chain: ['CHAIN', 'x-exploitable', 'Every link from a door anyone can use to the vulnerable call is shown'],
+  not_a_chain: ['NOT A CHAIN', 'x-not', 'A confirmed line shows where it breaks'], cannot_tell: ['CANNOT TELL', 'x-unclear', 'What could be read does not settle it'] };
+const PAIR_LINK = { confirmed: ['CONFIRMED', 'r-correct', 'The verifier read the line and found nothing that breaks it'], wrong: ['WRONG', 'r-incorrect', 'A line shows otherwise'],
+  not_shown: ['NOT SHOWN', 'r-unsure', 'The line does not show what the link claims'] };
+const pairRank = c => c.verdict === 'chain' ? (c.sure ? 0 : 1) : c.verdict === 'cannot_tell' ? 2 : 3;  // proven chains first, ruled out last
+const treeOpen = {};  // what was opened or closed in the pair's tree, kept across the redraws of a running build
+const branch = (key, open, head, ...body) => el('details', { open: treeOpen[key] ?? open, ontoggle: e => { treeOpen[key] = e.target.open; } }, el('summary', {}, ...head), ...body);
+const verdictTags = c => [tag(PAIR_VERDICT[c.verdict][0], PAIR_VERDICT[c.verdict][2], PAIR_VERDICT[c.verdict][1]),
+  c.verdict === 'chain' && tag(c.sure ? 'SURE' : 'NOT SURE', c.sure ? 'The verifier confirmed every link' : 'Not every link was confirmed', c.sure ? 'r-correct' : 'r-unsure')];
+function pairTree() {  // library > its vulnerabilities, each with its verdict and proof > the log of what was done, step by step: the library at work first
+  const decl = Object.fromEntries((attack.steps ?? []).map(x => [x.name, x])), live = attack.pair_live, no = i => String(i + 1).padStart(2, '0');
+  const runs = [...(live ? [{ ...live, libs: [...live.libs].reverse(), cases: [], live: true }] : []),
+    ...(attack.pair ?? []).filter(r => r.repo !== live?.repo).map(r => ({ ...r, libs: r.trace ?? [] }))];
+  const many = new Set(runs.map(r => r.repo)).size > 1;
+  const libs = runs.flatMap(r => {
+    const mine = l => r.cases.filter(c => c.package === l.package && (c.scope ?? l.scope) === l.scope);
+    const named = r.libs.length ? r.libs : [...new Set(r.cases.map(c => c.package))].map(p => ({ package: p, scope: '', states: [] }));  // saved before a log was kept
+    return named.map(l => ({ ...l, key: `${r.repo}|${l.package}|${l.scope}`, where: (many ? r.repo_name + '/' : '') + (l.scope || '.'), live: r.live, version: r.version,
+      cases: (r.libs.length ? mine(l) : r.cases.filter(c => c.package === l.package)).sort((a, b) => pairRank(a) - pairRank(b)), states: (l.states ?? []).map(x => ({ ...decl[x.name], ...x })) }));
+  }).sort((a, b) => !!b.live - !!a.live || (a.cases.length ? pairRank(a.cases[0]) : 4) - (b.cases.length ? pairRank(b.cases[0]) : 4));
+  if (!libs.length) return [];
+  const all = libs.flatMap(l => l.cases), states = libs.flatMap(l => l.states), sum = k => states.reduce((n, x) => n + (x[k] ?? 0), 0);
+  const found = all.filter(c => c.verdict === 'chain').length, texts = [...new Set(libs.map(l => l.version).filter(Boolean))].join(', ');
+  return [el('div', { className: 'card tree' },
+    el('div', { className: 'flowhead' }, el('h2', { textContent: `${found} chain${found === 1 ? '' : 's'} · ${all.length} vulnerabilities · ${libs.length} librar${libs.length === 1 ? 'y' : 'ies'}` }),
+      el('span', { className: 'grow' }), el('span', { className: 'muted', style: 'font-size:12px', textContent:
+        `${texts ? 'texts ' + texts + ' · ' : ''}${sum('asked')} asked · ${sum('reused')} reused · $${sum('cost').toFixed(2)} · ${took(Math.round(states.reduce((n, x) => n + ran(x), 0)))}` })),
+    libs.map(l => {
+      const at = l.states.find(x => x.status === 'running' || x.status === 'failed'), byId = Object.fromEntries(l.cases.map(c => [c.id, c]));
+      const ids = l.cases.length ? l.cases.map(c => c.id) : l.ids ?? [];
+      return branch(l.key, !!at, [el('b', { textContent: l.package }), el('span', { className: 'mono muted clip', textContent: l.where, title: l.where, style: 'direction:rtl;max-width:40%' }),
+          el('span', { className: 'grow' }), at ? tag(at.status === 'failed' ? 'STOPPED' : at.name.toUpperCase() + '…', at.for, at.status === 'failed' ? 'r-incorrect' : 'x-unclear')
+            : [...Object.entries(PAIR_VERDICT).map(([v, [label, cls, title]]) => { const n = l.cases.filter(c => c.verdict === v).length;
+                return n > 0 && tag(`${n} ${label}${n > 1 && v === 'chain' ? 'S' : ''}`, title, cls); }),
+              l.cases.some(c => c.sure) && tag(`${l.cases.filter(c => c.sure).length} SURE`, 'The verifier confirmed every link', 'r-correct')],
+          el('span', { className: 'muted', textContent: `${ids.length} CVE${ids.length === 1 ? '' : 's'}` })],
+        el('div', { className: 'in' },
+          ids.map(id => { const c = byId[id];
+            return c ? branch(`${l.key}|${id}`, false, [el('span', { className: 'mono', textContent: id }), ...verdictTags(c), c.gains?.length > 0 && el('span', { className: 'muted', textContent: 'gives ' + c.gains.join(', ') })],
+                el('div', { className: 'in' }, el('p', { className: 'muted', textContent: c.why }),
+                  c.links?.length > 0 && el('ol', {}, c.links.map(x => el('li', {}, el('div', { className: 'row' }, tag(PAIR_LINK[x.state][0], PAIR_LINK[x.state][2], PAIR_LINK[x.state][1]), el('span', { className: 'grow', textContent: x.says })),
+                    el('div', { className: 'mono muted clip', textContent: `${x.file}:${x.line}   ${x.quote}`, title: x.quote }))))))
+              : el('div', { className: 'leaf' }, el('span', { className: 'mono', textContent: id }), el('span', { className: 'muted', textContent: 'no verdict yet' })); }),
+          l.states.length > 0 && branch(`${l.key}|log`, !!at, [el('span', { className: 'mono muted', textContent: 'log' }),
+              el('span', { className: 'muted', textContent: `${l.states.reduce((n, x) => n + x.asked + x.reused, 0)} questions · $${l.states.reduce((n, x) => n + (x.cost ?? 0), 0).toFixed(2)}` })],
+            el('div', { className: 'in' }, l.states.map((x, i) => branch(`${l.key}|log|${x.name}`, x === at,
+              [el('span', { className: 'mono muted', textContent: no(i) }), el('b', { className: 'mono', textContent: x.name }), el('span', { className: 'muted', textContent: x.who }),
+                el('span', { className: `stat ${x.status}`, textContent: STATUS(x) }), el('span', { className: 'muted clip grow', textContent: x.out || (x.status === 'skipped' ? x.skip ?? '' : '') })],
+              stepInfo(x, no(i), x.qs ?? [], true)))))));
+    }))];
+}
+
+function renderChains() {
+  const pair = attack.builder?.use === 'pair', cards = pair ? pairTree() : [], ai = attack.ai ?? {}, ready = ai.on && ai.ready;
+  $('c-pair').hidden = !pair; for (const id of ['c-flow', 'c-fix', 'c-list']) $(id).hidden = pair;
+  $('c-pair').replaceChildren(...(cards.length ? cards : [el('div', { className: 'empty' }, el('b', { textContent: 'No chains yet' }),
+    !ready ? 'Switch the AI agent on in Settings to build attack chains.' : attack.running ? 'Starting…' : 'Press Build chains.')]));
+  const built = pair ? cards.length > 0 : attack.repos.length > 0, unread = !pair && attack.repos.some(r => r.unread.length), stale = (pair ? attack.pair ?? [] : attack.repos).some(r => r.stale);
+  $('c-ai').textContent = attack.running ? 'Building attack chains…' : pair ? `The investigator reads the code for each vulnerable library and gives its proof line by line; the verifier tries to show each line wrong. Texts: ${attack.builder.version}. Change it in Settings.` : built
+    ? 'What someone could do, step after step, starting from the internet. Worst first: what it reaches, whether every step is checked, how short it is.'
+      + (stale ? ' The project was scanned again since: build again to bring them up to date.' : '') + (unread ? ' Some files were not read in this run: go further to read them.' : '')
+    : 'Attack chains show what someone could do, step after step, starting from the internet, and the one fix that cuts each chain. Building reads the code of each repo with the AI agent; every answer is kept.';
+  $('c-run').hidden = attack.running || !ready; $('c-run').textContent = !built ? 'Build chains' : unread ? 'Go further' : 'Build again';
+  $('c-run').onclick = act(() => api('/api/attack', { project: current }));
+  const all = allChains();
+  $('c-flow').replaceChildren(...(pair ? [] : flowCards()));
+  $('c-fix').replaceChildren(...allFixes().slice(0, 3).map(fixCard));
+  $('c-list').replaceChildren(...(all.length ? [el('h2', { className: 'sec', textContent: `Chains (${all.length})` }), ...all.map(chainCard)]
+    : [el('div', { className: 'empty' }, el('b', { textContent: built ? 'No chain found' : 'No chains yet' }),
+        !ready ? 'Switch the AI agent on in Settings to build attack chains.' : built ? `${attack.repos.reduce((n, r) => n + (r.weighed ?? 0), 0)} known vulnerabilities are in libraries the code calls. None of them can be used from the internet the way the code calls them.` : 'Press Build chains.'),
+      ...attack.repos.flatMap(r => (r.ruled ?? []).map(x => el('div', { className: 'card', style: 'margin-top:10px;padding:12px 16px' },
+        el('div', { className: 'row' }, tag('RULED OUT', 'The code does not use the library in the way this advisory is about'), el('b', { textContent: `${x.id} in ${x.package}` }), el('span', { className: 'grow' }),
+          el('span', { className: 'mono muted clip', style: 'max-width:50%;direction:rtl', textContent: `${r.repo_name}/${x.file}`, title: x.file })),
+        el('p', { className: 'muted', style: 'margin:6px 0 0', textContent: x.why }))))]));
+  $('c-libs-n').textContent = `Vulnerable libraries looked at (${reach.paths.length} of ${reach.total})`;
+  $('c-libs').replaceChildren(...reach.paths.map(p => el('div', { className: 'card', style: 'margin-bottom:12px;padding:14px 16px' },
+      el('div', { className: 'row' }, bars(p.worst.severity), el('b', { textContent: p.package }), el('span', { className: 'muted', textContent: `${p.cves} CVE${p.cves > 1 ? 's' : ''}` }),
+        el('span', { className: 'grow' }), tag(EXPOSED[p.exposure][0], EXPOSED[p.exposure][2], EXPOSED[p.exposure][1]),
+        el('button', { className: 'link', textContent: 'Open finding', onclick: () => openKind('cve', [], p.worst) })),
+      el('div', { className: 'mono muted', style: 'margin:4px 0', textContent: `${p.repo_name}/${p.manifest}` }),
+      p.calls.length ? p.calls.map(way) : el('p', { className: 'muted', textContent: 'No call into this library is written in the code under its folder. It may still be used through another library.' }),
+      (p.unread.length > 0 || p.unchecked > 0) && el('p', { className: 'muted', textContent: 'Not everything on the way was read or checked yet. Open the finding to go further.' }),
+      p.stale && el('p', { className: 'muted', textContent: 'The repo was scanned again since this was found.' }))));
+}
+const row = (f, onclick, kind = true) => el('button', { onclick, ariaCurrent: String(selected === fid(f)) }, bars(f.severity), kind && el('span', { className: 'tag', textContent: KIND[f.kind] }),
+  f.kev && el('span', { className: 'tag v-CRITICAL', textContent: 'EXPLOITED', title: 'Already used in real attacks' }), vtag(f),
+  el('span', { className: 'grow clip' }, f.title || f.id, el('span', { className: 'mono muted', textContent: '   ' + f.id })),
+  el('span', { className: 'mono muted clip', style: 'max-width:34%;direction:rtl', textContent: f.path, title: f.path }), el('span', { className: 'muted', textContent: ago(f.first_seen) }));
+
+function shown() {
+  const q = filter.q.toLowerCase();
+  return findings.filter(f => f.kind === filter.kind && (!filter.sev.size || filter.sev.has(f.severity))
+    && (!q || [f.id, f.title, f.path, f.package, f.message, f.image].some(t => t?.toLowerCase().includes(q))));
+}
+
+function renderFindings() {
+  $('f-sev').replaceChildren(...SEV.map(s => el('button', { className: 'chip v-' + s, ariaPressed: String(filter.sev.has(s)), textContent: cap(s),
+    onclick: () => { filter.sev.has(s) ? filter.sev.delete(s) : filter.sev.add(s); render(); } })));
+  if ($('f-search').value !== filter.q) $('f-search').value = filter.q;
+  const rows = shown();
+  // ponytail: 150 rows per severity; page or virtualise when projects reach thousands of findings
+  $('f-list').replaceChildren(...(rows.length ? SEV.concat('UNKNOWN').map(s => [s, rows.filter(f => f.severity === s)]).filter(g => g[1].length).map(([s, g]) =>
+    el('details', { open: true }, el('summary', { className: 'v-' + s }, `${cap(s)}  `, el('span', { className: 'muted', textContent: g.length })),
+      el('div', { className: 'list' }, g.slice(0, 150).map(f => row(f, () => { selected = fid(f); render(); })),
+        g.length > 150 && el('div', { className: 'muted', style: 'padding:8px 24px', textContent: `${g.length - 150} more. Narrow the filters to see them.` }))))
+    : [el('div', { className: 'empty' }, el('b', { textContent: of(filter.kind).length ? 'Nothing matches' : 'No ' + KIND_NAME[filter.kind].toLowerCase() }), of(filter.kind).length ? 'Clear a filter or the search.' : 'Scan the project to check it.')]));
+  const f = findings.find(x => fid(x) === selected);
+  $('detail').hidden = !f;
+  if (!f) return;
+  const fix = f.kind === 'image' ? (f.fix ?? (f.fixed ? `Fixed in ${f.package} ${f.fixed}. Move to a newer tag of ${f.image.split(/[:@]/)[0]}, or update the package in your Dockerfile.` : 'No fix has been published yet. A smaller or newer base image may not include this package.'))
+    : f.kind === 'cve' ? (f.fixed ? `Upgrade ${f.package} to ${f.fixed} or later.` : 'No fixed version has been published yet.')
+    : f.kind === 'secret' ? 'Treat it as leaked: replace the secret where it was issued, then remove it from the file and its history.' : f.fix;
+  const folder = f.path.includes('/') ? f.path.slice(0, f.path.lastIndexOf('/')) : '';
+  $('detail').replaceChildren(...[
+    el('div', { className: 'row' }, bars(f.severity), el('b', { className: 'v-' + f.severity, textContent: cap(f.severity) }), el('span', { className: 'tag', textContent: KIND[f.kind] }),
+      el('span', { className: 'mono muted grow clip', textContent: f.id }), el('button', { className: 'ghost', ariaLabel: 'Close', textContent: '✕', onclick: () => { selected = null; render(); } })),
+    el('h3', { textContent: f.title || f.id }),
+    el('dl', {}, el('dt', { textContent: 'Repo' }), el('dd', { textContent: f.repo_name }),
+      el('dt', { textContent: 'File' }), el('dd', {}, el('button', { className: 'link mono', textContent: f.path + (f.line ? ':' + f.line : ''), title: 'Show in Explorer',
+        onclick: () => { tree = { repo: f.repo, name: f.repo_name, path: folder }; go('explorer'); loadTree().catch(fail); } })),
+      f.package && [el('dt', { textContent: 'Package' }), el('dd', { className: 'mono', textContent: `${f.package} ${f.version}` })],
+      f.image && [el('dt', { textContent: 'Image' }), el('dd', { className: 'mono', textContent: f.image })],
+      f.module && [el('dt', { textContent: 'Module' }), el('dd', { className: 'mono', textContent: f.module.replace(/\/[^/]*$/, '') })],
+      f.kev && [el('dt', { textContent: 'Exploited' }), el('dd', { className: 'v-CRITICAL', textContent: 'Yes, already used in real attacks (CISA list)' })],
+      f.epss != null && [el('dt', { textContent: 'Likelihood' }), el('dd', { textContent: `${f.epss < 0.001 ? 'under 0.1' : (f.epss * 100).toFixed(1)}% chance of being exploited in the next 30 days (EPSS)` })],
+      el('dt', { textContent: 'First seen' }), el('dd', { textContent: when(f.first_seen) })),
+    f.message && [el('h4', { textContent: 'What is wrong' }), el('p', { textContent: f.message })],
+    f.module && el('p', { className: 'muted', style: 'margin-top:6px', textContent: 'The setting is inside a module this file uses, not in the file itself.' }),
+    f.kind === 'image' && el('p', { className: 'muted', textContent: 'The problem is inside the image this line builds on, not in your own files.' }),
+    f.kind === 'secret' && [el('h4', { textContent: 'What is wrong' }), el('p', { textContent: 'A secret is written in this file. AFVURE stores where it is, never its value.' })],
+    fix && [el('h4', { textContent: 'How to fix' }), el('p', { textContent: fix })],
+    f.kind === 'cve' && el('div', {}, ...pathBox(f))].flat().filter(Boolean));
+}
+
+// ---- the path to a vulnerable library: where the code calls it (plain code), and the ways in an agent finds when asked
+let path = { key: null, data: null, timer: null };
+const pathAsk = f => ({ project: current, repo: f.repo, package: f.package, path: f.path });
+async function pathLoad(f, key) {
+  try { const d = await api('/api/path?' + new URLSearchParams(pathAsk(f))); if (path.key !== key) return; path.data = d; }
+  catch (e) { if (path.key !== key) return; path.data = { failed: e.message }; }
+  clearTimeout(path.timer);
+  if (path.data.running) path.timer = setTimeout(() => pathLoad(f, key), 1200);
+  else if (state.looking) await refresh().catch(fail);  // so the Stop button goes once no agent is at work
+  render();
+}
+const steps = p => el('div', { className: 'steps mono' }, p.flatMap((s, i) => i ? [el('span', { className: 'muted', textContent: ' -> ' }), s] : [el('span', { className: 'tag', textContent: WHO[s] ?? s })]));
+const CHECKED = { yes: ['DATA REACHES THE CALL', 'x-exploitable'], no: ['DATA STOPS ON THE WAY', 'x-not'], unclear: ['NOT SURE', 'x-unclear'] };
+// what the agent said after reading only the functions on this way in; nothing is shown for a way inside one function, the line above already says it
+const checked = k => k === null ? el('div', { className: 'muted', textContent: 'Not checked yet.' }) : k?.why && el('div', { className: 'row', style: 'align-items:baseline' },
+  tag(CHECKED[k.reaches][0], 'The agent read only the functions on this way in', CHECKED[k.reaches][1]), el('span', { className: 'muted', textContent: (k.stops ? `Stops at ${k.stops}. ` : '') + k.why }));
+const way = c => el('div', { className: 'way' }, el('div', { className: 'steps mono', textContent: `${c.file}:${c.line}  ${c.call}()` }),
+  el('div', { className: INPUT[c.input][1], textContent: INPUT[c.input][0] + (c.why ? `: ${c.why}` : '') }),
+  c.paths.length ? c.paths.flatMap((p, i) => [steps(p), checked(c.checks?.[i])]) : el('div', { className: 'muted', textContent: 'No inbound door leads to this call in the files that were read.' }),
+  c.more > 0 && el('div', { className: 'muted', textContent: `${c.more} more ways in.` }));
+const INPUT = { inbound: ['Inbound data reaches this call', 'v-HIGH'], internal: ['Only values the service makes itself reach this call', ''], unknown: ['Not known whether inbound data reaches this call', 'muted'] };
+const WHO = { anyone: 'anyone', login: 'signed in', internal: 'internal', unknown: 'who: not known' };
+function pathBox(f) {
+  const key = [f.repo, f.package, f.path].join('#');
+  if (path.key !== key) { clearTimeout(path.timer); path = { key, data: null, timer: null }; pathLoad(f, key); }
+  const d = path.data, head = el('h4', { textContent: 'Path to this library' });
+  if (!d || d.failed) return [head, el('p', { className: 'muted', textContent: d?.failed ?? 'Reading the code map…' })];
+  const r = d.result, under = d.scope ? d.scope + '/' : 'this repo', ready = d.ai.on && d.ai.ready, n = d.sites.length;
+  return [head,
+    el('p', { textContent: n ? `Your code under ${under} calls it in ${n} place${n > 1 ? 's' : ''}.` : `No call into this library is written in your code under ${under}. It may still be used through another library.` }),
+    r?.names.length > 0 && el('p', { className: 'muted', textContent: `Imported as ${r.names.join(', ')} (matched by the agent).` }),
+    !r && d.sites.slice(0, 8).map(s => el('div', { className: 'steps mono', textContent: `${s.file}:${s.line}  ${s.call}()` })),
+    !r && n > 8 && el('p', { className: 'muted', textContent: `${n - 8} more.` }),
+    r && r.calls.map(way),
+    r?.unread.length > 0 && el('p', { className: 'muted', textContent: r.unread.length > 1 ? `${r.unread.length} files on the way were not read in this run. Go further to read them.` : '1 file on the way was not read in this run. Go further to read it.' }),
+    r?.unchecked > 0 && el('p', { className: 'muted', textContent: r.unchecked > 1 ? `${r.unchecked} ways in were not checked in this run. Go further to check them.` : '1 way in was not checked in this run. Go further to check it.' }),
+    d.stale && el('p', { className: 'muted', textContent: 'The repo was scanned again since this was found.' }),
+    d.error && el('p', { className: 'v-HIGH', textContent: d.error }),
+    d.running ? el('p', { className: 'muted', textContent: (d.now ?? 'Starting').replace(/^FILE (\S+).*/, 'The agent is reading $1').replace(/^PACKAGE.*/, 'Matching the package to an import').replace(/^WAY .*/, 'The agent is checking one way in') + '…' })
+      : el('div', { className: 'row', style: 'margin-top:10px' }, el('button', { className: r ? '' : 'primary', disabled: !ready, textContent: !r ? 'Show path' : r.unread.length || r.unchecked ? 'Go further' : 'Look again',
+          onclick: () => api('/api/path', pathAsk(f)).then(() => pathLoad(f, key)).catch(fail) }),
+        r && el('span', { className: 'muted', textContent: `${when(r.at)}  ·  agent asked ${r.asked} new, ${r.reused} saved` })),
+    !ready && el('p', { className: 'muted', textContent: 'Switch the AI agent on in Settings to look for the ways in. It reads only the files on the way to the call.' })];
+}
+
+const ALLOW = {
+  module_hosts: ['Allowed module sources', 'Terraform files can use modules from the internet. AFVURE downloads a module, to check it, only from these hosts.', 'gitlab.example.com'],
+  image_registries: ['Allowed image registries', 'Dockerfiles name container images. AFVURE fetches an image, to check it for CVEs, only from these registries.', 'registry.example.com'] };
+
+function renderSettings() {
+  const ai = hosts.ai ?? {};
+  footAi();
+  $('ai-card').replaceChildren(el('h2', { textContent: 'AI agent' }),
+    el('p', { className: 'muted', style: 'padding:6px 14px 10px', textContent: 'Off: nothing leaves this machine. On: when you build chains, or press "Show path" on a finding, an agent run by Claude Code on your own login reads the files that call a vulnerable library and the files on the way to them, and sends what it reads to Anthropic. It gets the text of those files and nothing else: it cannot run, change or delete anything. Lines a secret was found on are never shown to it, and every door it names is checked against the file by code.' }),
+    el('ul', { className: 'list' }, el('li', {}, el('span', { className: 'grow', textContent: ai.on ? 'Switched on' : 'Switched off' }),
+        el('button', { textContent: ai.on ? 'Switch off' : 'Switch on', onclick: act(async () => { hosts = await api('/api/settings', { ai: !ai.on }); }) })),
+      el('li', {}, el('span', { className: 'grow', textContent: 'Engine: Claude Code on this machine' }), tag(ai.ready ? 'FOUND' : 'NOT INSTALLED'))));
+  const b = hosts.builder ?? { use: 'classic', versions: [] }, pick = (use, version) => act(async () => { hosts = await api('/api/settings', { builder: { use, version } }); });
+  $('builder-card').replaceChildren(el('h2', { textContent: 'Attack chain builder' }),
+    el('p', { className: 'muted', style: 'padding:6px 14px 10px', textContent: 'Classic asks many small questions, one step at a time. The investigator and verifier is one agent that works each vulnerable library through with the read-only tools, and a second that tries to prove each of its lines wrong. Its texts come in versions that ship with the app; a version missing any safety rule is refused.' }),
+    el('ul', { className: 'list' }, [['classic', 'Classic: many small questions'], ['pair', 'Investigator and verifier']].map(([use, label]) =>
+      el('li', {}, el('span', { className: 'grow', textContent: label }), b.use === use ? tag('IN USE') : el('button', { textContent: 'Use', onclick: pick(use, b.version) }))),
+      b.use === 'pair' && el('li', {}, el('label', { className: 'grow', htmlFor: 'b-version', textContent: 'Texts version' }),
+        el('select', { id: 'b-version', onchange: ev => pick('pair', ev.target.value)(ev) }, b.versions.map(v => el('option', { value: v, selected: v === b.version, textContent: v + (v === b.current ? '  (default)' : '') }))))));
+  const save = (name, list) => act(async () => { hosts = await api('/api/settings', { [name]: list }); });
+  $('allow-lists').replaceChildren(...Object.entries(ALLOW).map(([name, [title, help, example]]) => el('div', { className: 'card' },
+    el('h2', { textContent: title }),
+    el('p', { className: 'muted', style: 'padding:6px 14px 10px', textContent: help + ' A scanned repo can never add to this list. Private sources that need a login are not supported yet.' }),
+    el('ul', { className: 'list' }, hosts[name].builtin.map(h => el('li', {}, el('span', { className: 'mono grow', textContent: h }), el('span', { className: 'tag', textContent: 'BUILT IN' }))),
+      hosts[name].added.map(h => el('li', {}, el('span', { className: 'mono grow', textContent: h }),
+        el('button', { textContent: 'Remove', ariaLabel: 'Remove ' + h, onclick: save(name, hosts[name].added.filter(x => x !== h)) })))),
+    el('form', { className: 'row', style: 'padding:12px 14px', onsubmit: ev => save(name, [...hosts[name].added, ev.target.host.value])(ev) },
+      el('input', { type: 'text', name: 'host', placeholder: example, ariaLabel: 'Host name to allow', required: true }), el('button', { textContent: 'Allow host' })))));
+}
+
+// ---- the code map
+const mapUrl = more => `/api/map?project=${encodeURIComponent(current)}&repo=${encodeURIComponent(map.repo)}&${more}`;
+async function mapLoad(more) {
+  if (!map.repo) return render();
+  map.busy = true; render();
+  try { const a = await api(mapUrl(more)); if (a.node) map.at = a; else { map.hits = a; map.at = null; } } catch (e) { map.hits ??= { total: 0, nodes: [] }; fail(e); }
+  map.busy = false; render();
+}
+const mapRepo = id => { map = { repo: id ?? null, q: '', hits: null, at: null, busy: false }; $('m-search').value = ''; return mapLoad('q='); };
+const mapOpen = id => () => mapLoad('id=' + encodeURIComponent(id));
+
+function renderMap(p) {
+  const repos = p.repos.filter(r => r.status !== 'missing'), name = p.repos.find(r => r.id === map.repo)?.name ?? '';
+  // every place is shown by its complete name, repo/folders/file::function, and a long one wraps after / . and ::
+  const full = (id, more = '') => (name + '/' + id).split(/(?<=\/|\.|::)/).flatMap((part, i) => i ? [el('wbr'), part] : [part]).concat(more);
+  $('m-repos').replaceChildren(...repos.map(r => el('button', { className: 'chip', ariaPressed: String(map.repo === r.id), textContent: r.name, onclick: () => mapRepo(r.id) })));
+  const body = $('m-body');
+  if (!repos.length) return body.replaceChildren(el('div', { className: 'empty' }, el('b', { textContent: 'No code to map yet' }), 'Add a repo on the Overview first.'));
+  if (!map.busy && !map.hits && !map.at) { mapRepo(repos.find(r => r.id === map.repo)?.id ?? repos[0].id); return; }  // first time on this page for this project
+  if (map.busy && !map.hits && !map.at) return body.replaceChildren(el('div', { className: 'empty' }, el('b', { textContent: 'Reading the code…' }), 'A large repo takes a few seconds the first time.'));
+  const counts = n => `${n.callers} ${n.callers === 1 ? 'caller' : 'callers'} · ${n.calls} ${n.calls === 1 ? 'call' : 'calls'}`;
+  if (!map.at) {
+    const h = map.hits ?? { total: 0, nodes: [] };
+    return body.replaceChildren(
+      el('p', { className: 'muted', style: 'margin-bottom:8px', textContent: map.q ? `${h.total} found` + (h.total > h.nodes.length ? `, showing the first ${h.nodes.length}` : '') : 'The most connected places. Pick one, or search.' }),
+      h.nodes.length ? el('div', { className: 'card list', id: 'm-hits' }, h.nodes.map(n => el('button', { onclick: mapOpen(n.id) },
+        el('span', { className: 'tag', textContent: n.kind }), el('span', { className: 'grow mono' }, full(n.id)), el('span', { className: 'muted', style: 'flex:none', textContent: counts(n) }))))
+        : el('div', { className: 'empty' }, el('b', { textContent: 'Nothing found' }), 'Try part of a function, class or file name.'));
+  }
+  const a = map.at, n = a.node;
+  const side = (title, rows, none) => el('div', { className: 'card' }, el('h2', { textContent: `${title}  ${rows.length}`, style: 'padding-bottom:8px' }),
+    rows.length ? el('div', { className: 'list' }, rows.map(r => el('button', { onclick: mapOpen(r.id) },
+      el('span', { className: 'grow mono' }, full(r.id, r.times > 1 ? `  ×${r.times}` : '')),
+      el('span', { className: 'tag' + (WEAK.has(r.how) ? ' weak' : ''), title: r.kind === 'uses' ? 'Handed on as a value, for something else to call' : HOW[r.how] ?? '', textContent: r.kind === 'uses' ? 'handed on' : r.how ?? '' }))))
+      : el('p', { className: 'muted', style: 'padding:0 14px 12px', textContent: none }));
+  const libs = a.other.filter(o => o.what === 'lib'), lost = a.other.filter(o => o.what !== 'lib');
+  const more = (title, rows) => rows.length ? el('details', { className: 'more', style: 'margin:10px 0 0' }, el('summary', { textContent: `${rows.length} ${title}` }),
+    rows.map(o => el('div', { className: 'mono muted', textContent: `${o.name}  · line ${o.line}` }))) : null;
+  body.replaceChildren(
+    el('button', { className: 'link', style: 'margin-bottom:12px', textContent: map.q ? `Back to results for “${map.q}”` : 'Back to the list', onclick: () => { map.at = null; render(); } }),
+    el('div', { className: 'flow' },
+      side('Called by', a.callers, 'Nothing in this repo calls it.'), el('span', { className: 'to', textContent: '→', ariaHidden: 'true' }),
+      el('div', { className: 'card here' }, el('span', { className: 'tag', textContent: n.kind }),
+        el('h3', { className: 'mono', style: 'font-size:13px;margin:8px 0 4px' }, full(n.id)),
+        el('p', { className: 'muted', textContent: n.file + (n.end > n.line ? `, lines ${n.line} to ${n.end}` : `, line ${n.line}`) }),
+        // a method that is only declared (an interface, a parent class) is a dead end unless the page says where the call really lands
+        a.runs.length ? el('div', { style: 'margin-top:10px' }, el('p', { className: 'muted', textContent: n.bare ? 'Only declared here. The code that runs:' : 'Classes below have their own version:' }),
+          a.runs.map(id => el('button', { className: 'link mono', style: 'display:block', onclick: mapOpen(id) }, full(id)))) : null,
+        a.declared.length ? el('div', { style: 'margin-top:10px' }, el('p', { className: 'muted', textContent: 'Declared on the class above:' }),
+          a.declared.map(id => el('button', { className: 'link mono', style: 'display:block', onclick: mapOpen(id) }, full(id)))) : null,
+        more(libs.length === 1 ? 'call into a library' : 'calls into libraries', libs), more(lost.length === 1 ? 'call the map could not place' : 'calls the map could not place', lost)),
+      el('span', { className: 'to', textContent: '→', ariaHidden: 'true' }), side('Calls', a.calls, 'It calls nothing in this repo.')));
+}
+
+function renderExplorer(p) {
+  $('x-repos').replaceChildren(...p.repos.map(r => el('button', { className: 'chip', ariaPressed: String(tree?.repo === r.id), textContent: r.name,
+    onclick: () => { tree = { repo: r.id, name: r.name, path: '' }; render(); loadTree().catch(fail); } })));
+  if (!p.repos.length) $('tree').replaceChildren(el('li', { className: 'muted', textContent: 'Add a repo on the Overview first.' }));
+}
+
+async function loadTree() {
+  if (!tree) return;
+  const nodes = await api(`/api/tree?repo=${encodeURIComponent(tree.repo)}&path=${encodeURIComponent(tree.path)}`);
+  const open = path => () => { tree.path = path; loadTree().catch(fail); };
+  const parts = tree.path ? tree.path.split('/') : [], mine = findings.filter(f => f.repo === tree.repo);
+  $('crumbs').replaceChildren(el('button', { className: 'link', textContent: tree.name, onclick: open('') }),
+    ...parts.flatMap((name, i) => [' / ', el('button', { className: 'link', textContent: name, onclick: open(parts.slice(0, i + 1).join('/')) })]));
+  nodes.sort((a, b) => (a.kind === 'file') - (b.kind === 'file') || a.name.localeCompare(b.name));
+  $('tree').replaceChildren(...(nodes.length ? nodes.map(n => {
+    const path = tree.path ? tree.path + '/' + n.name : n.name, folder = n.kind !== 'file';
+    const here = mine.filter(f => f.path === path || f.path.startsWith(path + '/'));  // findings arrive worst first
+    const label = n.skipped ? 'skipped' : n.component ? n.component.join(', ') : folder ? '' : n.class;
+    const fact = f => el('div', { className: 'mono muted', textContent: `${f.group} ${f.type} ${f.name}${f.version ? ' ' + f.version : ''}${f.dev ? ' (dev)' : ''} · line ${f.line}` });
+    return el('li', { style: 'align-items:flex-start' }, el('span', { className: 'grow' },
+        folder && !n.skipped ? el('button', { className: 'link', textContent: n.name + '/', onclick: open(path) }) : el('span', { textContent: n.name + (folder ? '/' : '') }),
+        n.responsibility && el('div', { className: 'muted', textContent: n.responsibility }),
+        n.facts?.length ? el('details', {}, el('summary', { className: 'muted', textContent: n.facts.length + ' facts' }), n.facts.map(fact)) : null,
+        !folder && here.length ? el('details', {}, el('summary', { className: 'v-' + here[0].severity, textContent: here.length + ' findings' }),
+          here.map(f => el('div', {}, el('button', { className: 'link', textContent: `${cap(f.severity)}: ${f.title || f.id}`, onclick: () => openKind(f.kind, [], f) })))) : null),
+      folder && here.length ? el('span', { className: 'row v-' + here[0].severity, title: 'Findings inside this folder' }, bars(here[0].severity), String(here.length)) : null,
+      el('span', { className: 'tag', textContent: label, hidden: !label }));
+  }) : [el('li', { className: 'muted', textContent: 'Nothing here yet. Scan the project first.' })]));
+}
+
+const act = fn => async ev => { ev.preventDefault?.(); notify([]); try { await fn(ev); await refresh(); await load(); render(); return true; } catch (e) { fail(e); } };
+$('new-toggle').onclick = () => { $('new-project').hidden = !$('new-project').hidden; $('new-project').name.focus(); };
+$('new-project').onsubmit = act(async ev => { current = (await api('/api/project', { name: ev.target.name.value })).id; tree = null; view = 'overview'; ev.target.reset(); ev.target.hidden = true; });
+$('add-repo').onsubmit = act(async ev => { await api('/api/repo', { project: current, path: ev.target.path.value, all: ev.target.all.checked }); ev.target.reset(); });
+if (window.afvure) {  // running inside the desktop app: a real folder picker is available
+  $('pick').hidden = false;
+  $('pick').onclick = async () => { const path = await window.afvure.pickFolder(); if (path) $('add-repo').path.value = path; };
+}
+$('scan').onclick = act(() => api('/api/scan', { project: current }));
+$('notice-close').onclick = () => notify([]);
+$('f-search').oninput = ev => { filter.q = ev.target.value; renderFindings(); };
+let mapTimer = null;
+$('m-search').oninput = ev => { map.q = ev.target.value.trim(); clearTimeout(mapTimer); mapTimer = setTimeout(() => mapLoad('q=' + encodeURIComponent(map.q)), 200); };
+for (const b of document.querySelectorAll('#nav button, #nav2 button')) b.onclick = () => go(b.dataset.view);
+document.onkeydown = ev => {
+  if (!$('cv').hidden) {  // the chain viewer is open: its keys only
+    const act = { Escape: closeChain, '+': () => cvZoom(1.3, undefined, undefined, true), '=': () => cvZoom(1.3, undefined, undefined, true), '-': () => cvZoom(1 / 1.3, undefined, undefined, true),
+      0: cvFit, ArrowRight: () => cvPick(cv.at + 1, true), ArrowLeft: () => cvPick(cv.at - 1, true) }[ev.key];
+    if (act && !ev.metaKey && !ev.ctrlKey) { ev.preventDefault(); act(); }
+    return;
+  }
+  const typing = /INPUT|SELECT|TEXTAREA/.test(ev.target.tagName);
+  if (ev.key === 'Escape') { if (typing) ev.target.blur(); else if (selected) { selected = null; render(); } }
+  if (typing || view !== 'findings' || ev.metaKey || ev.ctrlKey) return;
+  if (ev.key === '/') { ev.preventDefault(); $('f-search').focus(); }
+  if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp' || ev.key === 'j' || ev.key === 'k') {
+    const rows = SEV.concat('UNKNOWN').flatMap(s => shown().filter(f => f.severity === s)), i = rows.findIndex(f => fid(f) === selected);
+    const next = rows[Math.max(0, Math.min(rows.length - 1, i + (ev.key === 'ArrowDown' || ev.key === 'j' ? 1 : -1)))];
+    if (next) { ev.preventDefault(); selected = fid(next); render(); $('f-list').querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest' }); }
+  }
+};
+api('/api/settings').then(s => { hosts = s; }).then(refresh).then(load).then(render).catch(fail);
+</script>
+</body>
+</html>
