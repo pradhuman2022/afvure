@@ -15,6 +15,8 @@ code, pre, .mono { font-family: var(--mono); }
 em { font-style: normal; color: var(--accent); }
 
 /* nav */
+.devbar { padding: 9px 24px; text-align: center; font-size: 13.5px; color: var(--accent-ink); background: var(--accent); }
+.devbar b { font-weight: 650; }
 .nav { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; justify-content: space-between; padding: 16px max(24px, calc((100vw - var(--w)) / 2));
   background: linear-gradient(var(--bg), rgba(9, 10, 9, .7)); backdrop-filter: blur(10px); border-bottom: 1px solid transparent; transition: border-color .3s; }
 .nav.scrolled { border-bottom-color: var(--line); }
@@ -30,7 +32,7 @@ em { font-style: normal; color: var(--accent); }
 .btn.ghost:hover { border-color: var(--accent); color: var(--accent) !important; background: transparent; }
 
 /* hero */
-.hero { position: relative; min-height: calc(100vh - 70px); max-width: var(--w); margin: 0 auto; padding: 0 24px; display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
+.hero { position: relative; min-height: calc(100vh - 110px); max-width: var(--w); margin: 0 auto; padding: 0 24px; display: grid; grid-template-columns: 1fr 1fr; align-items: center; }
 #scene, .hero-fallback { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 0; }
 .hero-fallback { object-fit: contain; padding: 22vh 6% 22vh 58%; opacity: .9; }
 .hero-left { position: relative; z-index: 1; }

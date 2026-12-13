@@ -10,7 +10,7 @@ It reads your repos, builds a map of which function calls which, finds the vulne
 
 It's a desktop app and it runs on your machine. No account, no cloud, no telemetry.
 
-> **Heads up:** this is early. It works on my machine and on the projects I tested, but expect rough edges. Please open an issue if something breaks.
+> **🚧 Still under development.** AFVURE works on my machine and on the projects I tested, but it's not finished: expect rough edges, missing pieces and changes between versions. Please don't rely on it as your only security check yet, and open an issue if something breaks.
 
 ## What it does
 

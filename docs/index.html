@@ -13,6 +13,7 @@
 </head>
 <body>
 
+<div class="devbar" role="note"><b>Under development.</b> AFVURE is still being built: expect rough edges and changes. Don't rely on it as your only security check yet.</div>
 <header class="nav">
   <a class="brand" href="#top" aria-label="AFVURE home">
     <svg viewBox="0 0 28 28" aria-hidden="true"><g transform="rotate(-45 14 14)" fill="none" stroke-width="2.6" stroke-linecap="round"><rect x="2.5" y="9.5" width="14" height="9" rx="4.5" stroke="#c8f04a"/><rect x="11.5" y="9.5" width="14" height="9" rx="4.5" stroke="#e9ece4"/><path d="M11.5 14a4.5 4.5 0 0 1 4.5-4.5" stroke="#c8f04a"/></g></svg>
@@ -35,7 +36,7 @@
   <canvas id="scene" aria-hidden="true"></canvas>
   <img class="hero-fallback" src="logo.svg" alt="" hidden>
   <div class="hero-left">
-    <p class="eyebrow"><span class="dot"></span>Open source · Apache-2.0 · v1.0 · early release</p>
+    <p class="eyebrow"><span class="dot"></span>Open source · Apache-2.0 · v1.0 · under development</p>
     <h1>Which vulnerabilities can an attacker <em>actually</em> reach?</h1>
     <p class="hero-sub">AFVURE maps your code, finds the vulnerable libraries, then has one AI agent trace a path from the outside in and a second agent try to break it. Every step must quote a real line of your code. It runs on your machine.</p>
 
@@ -192,6 +193,7 @@
 <section class="block" id="faq">
   <h2 class="center reveal">Questions</h2>
   <div class="faq reveal">
+    <details><summary>Is it finished?</summary><p>No. AFVURE is still under development: features, results and the app itself will change. Use it alongside your existing tools, not instead of them.</p></details>
     <details><summary>Is it free?</summary><p>Yes, AFVURE is open source under Apache-2.0. The agents run through Claude Code, which you need your own access to.</p></details>
     <details><summary>Is my code uploaded?</summary><p>The scan and code map never leave your machine. The lines of code the agents read are sent to Anthropic through your Claude Code. Secret values are masked first.</p></details>
     <details><summary>Does it run my code?</summary><p>No. The agents can only read files through a fixed set of read-only tools. Nothing in your project is executed.</p></details>
